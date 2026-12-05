@@ -184,6 +184,7 @@ _FINAL_RUNS = (
     "gpt6.1-sol-high-api-multi",
     "gpt6.1-sol-max-api-multi",
     "gemini-4-argon-high-api-multi",
+    "gemini-4-neon-low-api-multi2",
     # Track 3.3 is deprecated in favor of 3.4.
     # "gpt6-astra-high-api-multi-tutorial3.3-gpt6-astra-high-codex-1h",
     # "gpt6-astra-high-api-multi-tutorial3.3-gpt6-astra-high-codex-2h",
