@@ -8084,6 +8084,7 @@ def _run_arena(resume_run_dir=None):
 def run_summary(config):
     """Fit and report historical games without opening an executable arena run."""
     from gobench.arena_summary import build_results, history_snapshot
+    from gobench.benchmark import build_benchmark
 
     started = time.perf_counter()
     started_at = dt.datetime.now(dt.timezone.utc).isoformat()
@@ -8148,6 +8149,16 @@ def run_summary(config):
                     "max_moves": _Arena.MAX_MOVES,
                 },
             )
+            benchmark = build_benchmark(
+                results,
+                snapshot_dirs,
+                learning_costs,
+                {
+                    name: _result_llm_track(name)
+                    for name in names
+                    if name not in config.ignore_players
+                },
+            )
     except (OSError, ValueError, KeyError) as exc:
         raise ArenaError(f"cannot build summary results: {exc}") from exc
     run = _Arena.LOG_ROOT / "summary"
@@ -8203,6 +8214,9 @@ def run_summary(config):
             )
         _replace_text(run / "report.txt", report)
         _write_json(run / "results.json", results)
+        finished_at = dt.datetime.now(dt.timezone.utc).isoformat()
+        benchmark["ratings_as_of"] = finished_at
+        _write_json(run / "benchmark.json", benchmark)
         _write_json(
             run / "run.json",
             {
@@ -8210,7 +8224,7 @@ def run_summary(config):
                 "tracked_log_privacy_schema_version": 1,
                 "run_directory_scheme": "summary",
                 "started_at": started_at,
-                "finished_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+                "finished_at": finished_at,
                 "elapsed_seconds": time.perf_counter() - started,
                 "past_run_dirs": [str(Path("log") / path.name) for path in past_dirs],
                 "active_players": [],

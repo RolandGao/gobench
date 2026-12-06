@@ -126,7 +126,8 @@ python3 arena.py --summary
 
 This creates or refreshes `log/summary/`, containing `report.txt`, run metadata
 in `run.json`, and a portable `results.json` following the paper export's dataset
-format. The JSON includes LLM comparisons, complete committed LLM game moves,
+format. The compact `benchmark.json` contains the three public leaderboard tracks,
+including Track 1 cost and seconds per move. The full `results.json` includes LLM comparisons, complete committed LLM game moves,
 and KataGo ratings, timing, and cost. Timing comes from
 `log/katago_selfplay_benchmark.json`; costs use the paper's $0.071/hour CPU rate.
 The random anchor has no measured timing, so its timing and cost are null.

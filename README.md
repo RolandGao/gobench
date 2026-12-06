@@ -31,14 +31,14 @@ Generate a summary of the configured historical runs:
 ```bash
 python arena.py --summary
 ```
-The summary is here:
-https://github.com/RolandGao/gobench/blob/main/log/summary/report.txt
+This refreshes the [summary report](log/summary/report.txt) and the compact
+[three-track leaderboard](log/summary/benchmark.json) from the same historical runs.
 
 ### Automatic website updates
 
 The [Update website](https://github.com/RolandGao/gobench/actions/workflows/update-website.yml) workflow triggers
 a Cloudflare rebuild when `log/summary/results.json` or
-`log/summary/report.txt` changes on `main`. Commit both summary files together
+`log/summary/report.txt` changes on `main`. Commit the regenerated summary files together
 so the ratings and replay data describe the same results.
 
 The website embeds charts and leaderboard summaries in its initial HTML at

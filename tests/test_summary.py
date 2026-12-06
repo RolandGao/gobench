@@ -96,7 +96,7 @@ class SummaryTests(unittest.TestCase):
             self.assertIn(name, report)
             self.assertNotIn("```", report)
             self.assertEqual({p.name for p in run.iterdir()},
-                             {"run.json", "report.txt", "results.json"})
+                             {"run.json", "report.txt", "results.json", "benchmark.json"})
             snapshot = json.loads((run / "results.json").read_text())
             self.assertEqual(snapshot["games"]["count"], 2)
             self.assertEqual(snapshot["games"]["move_count"], 4)
@@ -114,6 +114,29 @@ class SummaryTests(unittest.TestCase):
             self.assertEqual(before, {p.name: p.read_bytes() for p in source.iterdir()})
         with self.assertRaisesRegex(arena.ArenaError, "cannot be resumed"):
             arena._read_run_config(run)
+
+    def test_compact_export_refreshes_per_move_metrics_at_leaderboard_threshold(self):
+        name, source, games = self.make_history()
+        config = arena.replace(arena.CONFIG, past_run_names=(name,))
+        summary = arena.run_summary(config)
+        path = summary / "benchmark.json"
+        self.assertEqual(json.loads(path.read_text())["tracks"][0]["results"], [])
+
+        updated = [arena.replace(games[0], number=i, llm_api_seconds=3.5)
+                   for i in range(1, 15)]
+        arena._write_results(source / "results.csv", updated)
+        arena._write_game_records(source / "llm_games.jsonl", updated)
+        metadata = json.loads((source / "run.json").read_text())
+        metadata["completed_games"] = len(updated)
+        arena._write_json(source / "run.json", metadata)
+        arena.run_summary(config)
+        benchmark = json.loads(path.read_text())
+        row, = benchmark["tracks"][0]["results"]
+        self.assertEqual(row["player"], name)
+        self.assertEqual(row["seconds_per_move"], 3.5)
+        self.assertEqual(row["cost_usd_per_move"], 1.0)
+        self.assertEqual(benchmark["ratings_as_of"],
+                         json.loads((summary / "run.json").read_text())["finished_at"])
 
     def test_missing_or_incomplete_moves_fail_instead_of_exporting_partial_games(self):
         name, source, games = self.make_history()
