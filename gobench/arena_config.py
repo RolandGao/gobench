@@ -256,6 +256,7 @@ _BOOK_PLAYERS = {
     for short, learner in (
         ("gpt6-astra", "gpt6-astra-high-codex"),
         ("gpt6.2-astra", "gpt6.2-astra-high-codex"),
+        ("gpt6.3-astra", "gpt6.3-astra-high-codex"),
         ("claude-opus-5-5", "claude-opus-5-5-high-claude-code"),
         ("fable-5.2", "fable-5.2-high-claude-code"),
     )
@@ -335,6 +336,15 @@ def build_run_types(past_run_names):
             katago_backend="cuda",
         ),
         "one_llm": _llm_run_config(("gpt-5.4-low-api",)),
+        "gpt6.3-astra-high-api-multi": _llm_run_config(
+            ("gpt6.3-astra-high-api-multi",), total_games=30
+        ),
+        **{
+            name: _llm_run_config((name,), total_games=300)
+            for name in (
+                f"gpt6.3-astra-high-codex-engine-60s-{hours}h" for hours in (1, 2, 4)
+            )
+        },
         "many_llm": _llm_run_config(("gpt-5.4-low-api", "gpt5.6-sol-low-api")),
         **{
             harness: replace(

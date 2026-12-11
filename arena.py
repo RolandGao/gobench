@@ -173,6 +173,7 @@ _FINAL_RUNS = (
     "gpt6.2-astra-high-api-multi",
     "gpt6.2-astra-xhigh-api-multi",
     "gpt6.2-astra-max-api-multi",
+    "gpt6.3-astra-high-api-multi",
     "opus-5-max-api-multi",
     "gpt6-sol-high-api-multi2",
     "gpt6-luna-high-api-multi2",
@@ -234,6 +235,8 @@ _FINAL_RUNS = (
     "gpt6.2-astra-high-codex-engine-60s-1h",
     "gpt6.2-astra-high-codex-engine-60s-2h",
     "gpt6.2-astra-high-codex-engine-60s-4h",
+    "gpt6.3-astra-high-codex-engine-60s-1h",
+    "gpt6.3-astra-high-codex-engine-60s-2h",
     "DeepSeek-V4.1-Flash-1017-max-api-multi",
 )
 
@@ -708,6 +711,7 @@ class _Arena:
                     for label, model, prices, cache_write_price in (
                         ("gpt6-astra", "gpt-6-astra", (10.0, 1.0, 50.0), 12.5),
                         ("gpt6.2-astra", "gpt-6.2-astra", (8.0, 0.4, 40.0), 10.0),
+                        ("gpt6.3-astra", "gpt-6.3-astra", (8.0, 0.4, 40.0), 10.0),
                     )
                     for name, player in _llm_effort_players(
                         label,
@@ -856,6 +860,17 @@ class _Arena:
                 **_llm_effort_players(
                     "gpt6.2-astra",
                     "gpt-6.2-astra",
+                    ("low", "medium", "high", "xhigh", "max"),
+                    (8.0, 0.4, 40.0),
+                    cache_write_price=10.0,
+                    max_output_tokens=128_000,
+                    long_context_min_tokens=272_001,
+                    long_context_multipliers=(2.0, 2.0, 1.5),
+                ),
+                # https://developers.openai.com/api/docs/models/gpt-6.3-astra
+                **_llm_effort_players(
+                    "gpt6.3-astra",
+                    "gpt-6.3-astra",
                     ("low", "medium", "high", "xhigh", "max"),
                     (8.0, 0.4, 40.0),
                     cache_write_price=10.0,
