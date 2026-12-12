@@ -174,6 +174,7 @@ _FINAL_RUNS = (
     "gpt6.2-astra-xhigh-api-multi",
     "gpt6.2-astra-max-api-multi",
     "gpt6.3-astra-high-api-multi",
+    "gpt6.3-astra-low-api-multi",
     "opus-5-max-api-multi",
     "gpt6-sol-high-api-multi2",
     "gpt6-luna-high-api-multi2",
@@ -207,6 +208,7 @@ _FINAL_RUNS = (
     "gpt6-astra-high-api-multi-tutorial-file-katago_book_9x9tt_v2",
     # Track 3.5 opening books for a KataGo student.
     "kata1-b6c96-s16525312-d2925067-book3.5-gpt6.2-astra-high-codex-2h",
+    "kata1-b6c96-s16525312-d2925067-book3.5-gpt6.3-astra-high-codex-2h",
     "kata1-b6c96-s16525312-d2925067-book3.5-claude-opus-5-5-high-claude-code-2h",
     # Track 2 with code-only evaluation (5-minute clock).
     # "gpt6-astra-high-codex-engine-1h",

@@ -336,9 +336,10 @@ def build_run_types(past_run_names):
             katago_backend="cuda",
         ),
         "one_llm": _llm_run_config(("gpt-5.4-low-api",)),
-        "gpt6.3-astra-high-api-multi": _llm_run_config(
-            ("gpt6.3-astra-high-api-multi",), total_games=30
-        ),
+        **{
+            name: _llm_run_config((name,), total_games=30)
+            for name in ("gpt6.3-astra-low-api-multi", "gpt6.3-astra-high-api-multi")
+        },
         **{
             name: _llm_run_config((name,), total_games=300)
             for name in (
