@@ -338,7 +338,12 @@ def build_run_types(past_run_names):
         "one_llm": _llm_run_config(("gpt-5.4-low-api",)),
         **{
             name: _llm_run_config((name,), total_games=30)
-            for name in ("gpt6.3-astra-low-api-multi", "gpt6.3-astra-high-api-multi")
+            for name in (
+                "gpt6.3-astra-low-api-multi",
+                "gpt6.3-astra-high-api-multi",
+                "gpt6.2-sol-low-api-multi",
+                "gpt6.1-terra-low-api-multi",
+            )
         },
         **{
             name: _llm_run_config((name,), total_games=300)

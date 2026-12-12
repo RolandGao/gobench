@@ -19,6 +19,8 @@ MODEL_LABELS = {
     "gpt6-astra": "GPT-6 Astra",
     "gpt6-sol": "GPT-6 Sol",
     "gpt6.1-sol": "GPT-6.1 Sol",
+    "gpt6.2-sol": "GPT-6.2 Sol",
+    "gpt6.1-terra": "GPT-6.1 Terra",
     "gpt6.2-astra": "GPT-6.2 Astra",
     "gpt6.3-astra": "GPT-6.3 Astra",
     "gpt6-luna": "GPT-6 Luna",

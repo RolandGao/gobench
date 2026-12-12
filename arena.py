@@ -175,6 +175,8 @@ _FINAL_RUNS = (
     "gpt6.2-astra-max-api-multi",
     "gpt6.3-astra-high-api-multi",
     "gpt6.3-astra-low-api-multi",
+    "gpt6.2-sol-low-api-multi",
+    "gpt6.1-terra-low-api-multi",
     "opus-5-max-api-multi",
     "gpt6-sol-high-api-multi2",
     "gpt6-luna-high-api-multi2",
@@ -239,6 +241,7 @@ _FINAL_RUNS = (
     "gpt6.2-astra-high-codex-engine-60s-4h",
     "gpt6.3-astra-high-codex-engine-60s-1h",
     "gpt6.3-astra-high-codex-engine-60s-2h",
+    "gpt6.3-astra-high-codex-engine-60s-4h",
     "DeepSeek-V4.1-Flash-1017-max-api-multi",
 )
 
@@ -856,6 +859,25 @@ class _Arena:
                     long_context_min_tokens=272_001,
                     long_context_multipliers=(2.0, 2.0, 1.5),
                 ),
+                # https://developers.openai.com/api/docs/models/gpt-6.2-sol
+                # https://developers.openai.com/api/docs/models/gpt-6.1-terra
+                **{
+                    name: player
+                    for prefix, model, prices, cache_write in (
+                        ("gpt6.2-sol", "gpt-6.2-sol", (2.0, 0.1, 10.0), 2.5),
+                        ("gpt6.1-terra", "gpt-6.1-terra", (1.0, 0.05, 5.0), 1.25),
+                    )
+                    for name, player in _llm_effort_players(
+                        prefix,
+                        model,
+                        ("low",),
+                        prices,
+                        cache_write_price=cache_write,
+                        max_output_tokens=128_000,
+                        long_context_min_tokens=272_001,
+                        long_context_multipliers=(2.0, 2.0, 1.5),
+                    ).items()
+                },
                 # GPT-6.2 Astra rates and limits checked 2026-11-17:
                 # https://developers.openai.com/api/docs/models/gpt-6.2-astra
                 # The page lists no efforts beyond rejecting none; GPT-6 Astra's are assumed.

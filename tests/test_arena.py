@@ -717,6 +717,8 @@ class LLMConfigurationAndRecoveryTests(unittest.TestCase):
             ("gpt6.2-astra-high-api", "high"),
             ("gpt6.2-astra-max-api", "max"),
             ("gpt6.3-astra-high-api", "high"),
+            ("gpt6.2-sol-low-api", "low"),
+            ("gpt6.1-terra-low-api", "low"),
             ("gpt6-sol-high-api", "high"),
             ("gpt6-luna-high-api", "high"),
             ("gpt6-sol-none-api", "none"),

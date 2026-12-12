@@ -47,3 +47,15 @@ game,batch,black,white,result,winner,score_black,moves,source,llm_moves,llm_ille
 46,23,kata1-b10c128-s356821760-d90717864,gpt6.3-astra-high-codex-engine-60s-1h,W+R,gpt6.3-astra-high-codex-engine-60s-1h,0,33,openai_codex_workspace_agent,16,0,0,22.440001,0.000000000000
 47,24,gpt6.3-astra-high-codex-engine-60s-1h,kata1-b10c128-s501483520-d110698189,W+12.0,kata1-b10c128-s501483520-d110698189,0,93,openai_codex_workspace_agent,47,0,0,59.643627,0.000000000000
 48,24,kata1-b10c128-s501483520-d110698189,gpt6.3-astra-high-codex-engine-60s-1h,W+R,gpt6.3-astra-high-codex-engine-60s-1h,0,49,openai_codex_workspace_agent,24,0,0,31.208218,0.000000000000
+49,25,gpt6.3-astra-high-codex-engine-60s-1h,kata1-b10c128-s501483520-d110698189,W+12.0,kata1-b10c128-s501483520-d110698189,0,110,openai_codex_workspace_agent,55,0,0,59.846684,0.000000000000
+50,25,kata1-b10c128-s501483520-d110698189,gpt6.3-astra-high-codex-engine-60s-1h,W+R,gpt6.3-astra-high-codex-engine-60s-1h,0,35,openai_codex_workspace_agent,17,0,0,24.472081,0.000000000000
+51,26,gpt6.3-astra-high-codex-engine-60s-1h,kata1-b10c128-s501483520-d110698189,W+2.0,kata1-b10c128-s501483520-d110698189,0,94,openai_codex_workspace_agent,47,0,0,59.741356,0.000000000000
+52,26,kata1-b10c128-s501483520-d110698189,gpt6.3-astra-high-codex-engine-60s-1h,W+R,gpt6.3-astra-high-codex-engine-60s-1h,0,29,openai_codex_workspace_agent,14,0,0,22.818174,0.000000000000
+53,27,gpt6.3-astra-high-codex-engine-60s-1h,kata1-b10c128-s356821760-d90717864,W+16.0,kata1-b10c128-s356821760-d90717864,0,88,openai_codex_workspace_agent,44,0,0,57.464731,0.000000000000
+54,27,kata1-b10c128-s356821760-d90717864,gpt6.3-astra-high-codex-engine-60s-1h,W+R,gpt6.3-astra-high-codex-engine-60s-1h,0,53,openai_codex_workspace_agent,26,0,0,36.586278,0.000000000000
+55,28,gpt6.3-astra-high-codex-engine-60s-1h,kata1-b10c128-s356821760-d90717864,W+40.0,kata1-b10c128-s356821760-d90717864,0,106,openai_codex_workspace_agent,53,0,0,56.524920,0.000000000000
+56,28,kata1-b10c128-s356821760-d90717864,gpt6.3-astra-high-codex-engine-60s-1h,W+27.0,gpt6.3-astra-high-codex-engine-60s-1h,0,80,openai_codex_workspace_agent,40,0,0,58.434293,0.000000000000
+57,29,gpt6.3-astra-high-codex-engine-60s-1h,kata1-b10c128-s501483520-d110698189,B+R,gpt6.3-astra-high-codex-engine-60s-1h,1,68,openai_codex_workspace_agent,34,0,0,50.478903,0.000000000000
+58,29,kata1-b10c128-s501483520-d110698189,gpt6.3-astra-high-codex-engine-60s-1h,W+R,gpt6.3-astra-high-codex-engine-60s-1h,0,45,openai_codex_workspace_agent,22,0,0,33.094255,0.000000000000
+59,30,gpt6.3-astra-high-codex-engine-60s-1h,kata1-b10c128-s501483520-d110698189,B+R,gpt6.3-astra-high-codex-engine-60s-1h,1,24,openai_codex_workspace_agent,12,0,0,16.346172,0.000000000000
+60,30,kata1-b10c128-s501483520-d110698189,gpt6.3-astra-high-codex-engine-60s-1h,B+14.0,kata1-b10c128-s501483520-d110698189,1,95,openai_codex_workspace_agent,47,0,0,58.966654,0.000000000000
