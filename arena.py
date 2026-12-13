@@ -242,6 +242,7 @@ _FINAL_RUNS = (
     "gpt6.3-astra-high-codex-engine-60s-1h",
     "gpt6.3-astra-high-codex-engine-60s-2h",
     "gpt6.3-astra-high-codex-engine-60s-4h",
+    "gpt6.3-astra-high-codex-engine-60s-8h",
     "DeepSeek-V4.1-Flash-1017-max-api-multi",
 )
 
