@@ -674,7 +674,7 @@ class LearnerTests(unittest.TestCase):
                              "gpt6-sol-high-api-multi-tutorial3.1-gpt6-astra-high-codex-1h")
         self.assertIn("multi_agent = false\n", codex._codex_config_text())
         self.assertNotIn("multi_agent = true", codex._codex_config_text())
-        self.assertIn("multi_agent = true", arena._CodexGameClient._codex_config_text())
+        self.assertEqual(codex._codex_config_text(), arena._codex_config_text())
 
     def test_katago_and_ladder_networks_are_mounted_read_only_from_3_2(self):
         bare = self.learner(name=PLAYER.replace("tutorial3.3", "tutorial3.1"))

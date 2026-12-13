@@ -54,7 +54,9 @@ class ClaudeCodeRegistryTests(unittest.TestCase):
         self.assertEqual(manifest["network_access"], "anthropic_proxy_only")
         self.assertEqual(manifest["preparation_seconds"], 7200)
         self.assertEqual(manifest["evaluation_seconds"], 1800)
-        self.assertEqual(manifest["claude_code_disallowed_tools"], ["WebSearch", "WebFetch"])
+        self.assertFalse(manifest["subagents"])
+        self.assertEqual(manifest["claude_code_disallowed_tools"],
+                         ["WebSearch", "WebFetch", "Agent", "Task"])
         self.assertEqual(manifest["cost_tracking"], "api_equivalent_token_usage")
 
 

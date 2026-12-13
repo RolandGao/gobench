@@ -1363,7 +1363,6 @@ class _Arena:
         "goals",
         "hooks",
         "memories",
-        "multi_agent",
         "shell_snapshot",
         "shell_tool",
         "skill_search",
@@ -1415,9 +1414,9 @@ class _Arena:
     CODEX_WORKSPACE_PROXY_PORT = 8765
     OPENAI_API_HOST = "api.openai.com"
     ANTHROPIC_API_HOST = "api.anthropic.com"
-    # Claude Code tools that only fetch from the internet. Provider-hosted
-    # tools are also removed by the proxy, and the sandbox has no network.
-    CLAUDE_CODE_DISALLOWED_TOOLS = ("WebSearch", "WebFetch")
+    CLAUDE_CODE_WEB_TOOLS = ("WebSearch", "WebFetch")
+    # Claude Code 2.x calls its subagent tool Agent, older builds call it Task.
+    CLAUDE_CODE_DISALLOWED_TOOLS = (*CLAUDE_CODE_WEB_TOOLS, "Agent", "Task")
     PROXY_HOP_BY_HOP_HEADERS = frozenset(
         {
             "connection",
@@ -1508,6 +1507,7 @@ class _State:
     past_player_priors: ClassVar[dict[str, tuple[float, float]]] = {}
     katago_rating_player_names: tuple[str, ...] = ()
     arena_player_names: tuple[str, ...] = ()
+    legacy_subagent_players: frozenset[str] = frozenset()
     jsonl_write_lock = threading.RLock()
     retry_random = random.SystemRandom()
     game_dependencies_lock = threading.Lock()
@@ -3673,6 +3673,7 @@ def _llm_player_manifest(name):
             resources=settings.manifest(),
             timeout_seconds=settings.evaluation_seconds,
             training_katago_access=False,
+            subagents=False,
             apply_patch_preflight=False,
         )
         if player.agentic_harness in (
@@ -5426,6 +5427,14 @@ def run_llm_games(
     _check(saved_numbers - {game.number for game in slate})
     if not todo:
         return sorted(saved_games, key=lambda game: game.number)
+    # Recovery can load a schedule written before the opponent filter existed.
+    for game in todo:
+        opponent = opponent_of[game.number].name
+        if _player_playouts(opponent) in _Arena.KATAGO_PLAYOUT_COUNTS:
+            raise ArenaError(
+                f"Game {game.number} still schedules {opponent} against an LLM. "
+                "Reschedule the color-swapped pair before resuming."
+            )
     _ensure_game_dependencies(todo, player_values)
     if (book_player := _book_player(llm_name)) is not None:
         new_games = _run_book_games(
@@ -5848,6 +5857,8 @@ def _load_saved_schedule(work_dir):
 
 
 def _llm_matchmaking_opponents(player_names):
+    # Keep the full roster for historical ratings and workspace ladders.
+    # Multi-playout opponents are only eligible for KataGo-only scheduling.
     # A book bot is measured against its one opponent, not placed on the ladder.
     fixed = {
         spec.opponent
@@ -5859,6 +5870,7 @@ def _llm_matchmaking_opponents(player_names):
         for name in player_names
         if name not in _State.config.active_players
         and not _is_active_llm_player(name)
+        and _player_playouts(name) not in _Arena.KATAGO_PLAYOUT_COUNTS
         and (not fixed or name in fixed)
     ]
 
@@ -7078,10 +7090,26 @@ def _restore_archived_api_games(run, meta, temp_dir, valid_size):
     )
 
 
+def _restore_workspace_policy(meta, run_config):
+    """Pre-policy Track 2 runs must reproduce their original runtime hashes."""
+    legacy = frozenset(
+        bot["name"]
+        for bot in meta.get("bots", ())
+        if bot.get("agentic_harness") in _WORKSPACE_HARNESSES and "subagents" not in bot
+    )
+    for bot in run_config.get("bots", ()):
+        if bot["name"] in legacy:
+            bot.pop("subagents", None)
+            if "claude_code_disallowed_tools" in bot:
+                bot["claude_code_disallowed_tools"] = list(_Arena.CLAUDE_CODE_WEB_TOOLS)
+    return legacy
+
+
 def _open_run(resume_dir, run_config, past_dirs, valid_size, extra):
     # Compare the same JSON data model that is persisted in run.json. In-memory
     # configuration may contain tuples, which JSON necessarily reloads as lists.
     run_config = json.loads(json.dumps(run_config))
+    legacy_subagent_players = frozenset()
     named = _named_llm_directory(run_config.get("active_players", []))
     extending = False
     if named is not None and (
@@ -7119,6 +7147,7 @@ def _open_run(resume_dir, run_config, past_dirs, valid_size, extra):
                 f"current={expected_legality}. Start a new run to keep "
                 "the evaluation protocols separate."
             )
+        legacy_subagent_players = _restore_workspace_policy(meta, run_config)
         if extending:
             _validate_named_extension(meta, run_config)
         _check(
@@ -7170,6 +7199,7 @@ def _open_run(resume_dir, run_config, past_dirs, valid_size, extra):
             meta.update(run_config)
             meta.pop("finished_at", None)
             _write_json(run / "run.json", meta)
+    _State.legacy_subagent_players = legacy_subagent_players
     log = _progress_logger(temp_dir / "progress.log")
     return run, temp_dir, meta, done, batch, log
 
@@ -7330,6 +7360,8 @@ class _ArenaRun:
             }
         else:
             old_names = _llm_matchmaking_opponents(self.names)
+            if not old_names:
+                raise ArenaError("no eligible KataGo opponents for LLM matchmaking")
             self.pool = [*_State.config.active_players, *old_names]
             self.llm_past = [
                 game for game in self.past if _result_llm_players(_game_players(game))
@@ -8558,11 +8590,14 @@ class _CodexMoveResponse:
     reused: bool = False
 
 
-def _codex_config_text():
+def _codex_config_text(*, legacy_subagents=False):
+    # Keep feature order stable for existing Track 2 and 3 checkpoint hashes.
+    offline = dict.fromkeys(_Arena.CODEX_OFFLINE_TOOL_FEATURES, "true")
+    offline["multi_agent"] = "true" if legacy_subagents else "false"
     feature_lines = "\n".join(
         [
             *(f"{name} = false" for name in _Arena.CODEX_WORKSPACE_DISABLED_FEATURES),
-            *(f"{name} = true" for name in _Arena.CODEX_OFFLINE_TOOL_FEATURES),
+            *(f"{name} = {value}" for name, value in sorted(offline.items())),
         ]
     )
     lines = [
@@ -9474,7 +9509,7 @@ def _claude_internet_tool_flags(value):
                     "reason": f"server tool:{name or block_type}",
                 }
             )
-        elif name in _Arena.CLAUDE_CODE_DISALLOWED_TOOLS:
+        elif name in _Arena.CLAUDE_CODE_WEB_TOOLS:
             flags.append({"source": "response", "path": path, "reason": f"tool:{name}"})
         elif name == "Bash":
             command = (
@@ -10210,6 +10245,7 @@ class _CodexGameClient:
     run_config_key = "codex_workspace"
     api_name = "openai_codex_workspace"
     proxy_log_name = "openai-proxy"
+    _legacy_subagents = False
 
     def __init__(
         self,
@@ -10225,6 +10261,7 @@ class _CodexGameClient:
                 f"invalid {self._harness_label} agentic harness: {player.agentic_harness}"
             )
         self.player_name = player_name
+        self._legacy_subagents = player_name in _State.legacy_subagent_players
         self.player = player
         self.agentic_harness = player.agentic_harness
         self.game_number = game_number
@@ -10349,9 +10386,13 @@ class _CodexGameClient:
             ).hexdigest(),
         }
 
-    @staticmethod
-    def _codex_config_text():
-        return _codex_config_text()
+    def _codex_config_text(self):
+        return _codex_config_text(legacy_subagents=self._legacy_subagents)
+
+    def _subagent_instructions(self):
+        if self._legacy_subagents:
+            return "Subagents share these limits."
+        return "Subagents are disabled."
 
     def _extra_readonly_mounts(self):
         """Additional (host path, sandbox path) read-only mounts for this harness."""
@@ -10601,7 +10642,7 @@ class _CodexGameClient:
             f"with {len(self._resource_lock.cpus)} logical CPUs, "
             f"{self.settings.memory_mib} MiB RAM, {self.settings.storage_mib} MiB "
             f"writable storage and {self.settings.max_tasks} processes/threads; "
-            "there is no GPU or swap. Subagents share these limits."
+            "there is no GPU or swap. " + self._subagent_instructions()
         )
 
     def _turn_options(self):
@@ -11595,7 +11636,7 @@ class _CodeOnlyEvaluationMixin:
             f"use of 1 physical CPU core with {len(self._resource_lock.cpus)} logical "
             f"CPUs, {self.settings.memory_mib} MiB RAM, {self.settings.storage_mib} MiB "
             f"writable storage and {self.settings.max_tasks} processes/threads; "
-            "there is no GPU or swap. Subagents share these limits."
+            "there is no GPU or swap. " + self._subagent_instructions()
         )
 
     def observe_game(self, game):
@@ -12054,6 +12095,11 @@ class _ClaudeCodeGameClient(_CodexGameClient):
         }
 
     def _cli_options(self):
+        disallowed = (
+            _Arena.CLAUDE_CODE_WEB_TOOLS
+            if self._legacy_subagents
+            else _Arena.CLAUDE_CODE_DISALLOWED_TOOLS
+        )
         return (
             "-p",
             "--input-format",
@@ -12068,7 +12114,7 @@ class _ClaudeCodeGameClient(_CodexGameClient):
             "--dangerously-skip-permissions",
             "--strict-mcp-config",
             "--disallowedTools",
-            ",".join(_Arena.CLAUDE_CODE_DISALLOWED_TOOLS),
+            ",".join(disallowed),
         )
 
     def _runtime_specification(self):
@@ -12956,9 +13002,9 @@ class _TutorialLearnerMixin:
     """Track 3 learning: a Track 2 preparation whose only kept output is a tutorial.
 
     The learner reuses its Track 2 runtime, sandbox, resource limits, wall
-    clock and checkpoint publication. It differs in its instructions, in
-    having no subagents, in optional read-only KataGo access, and in the
-    arena tools socket. The published checkpoint adds the truncated tutorial.
+    clock and checkpoint publication. It adds learner instructions, optional
+    read-only KataGo access and the arena tools socket. The published
+    checkpoint includes the truncated tutorial.
     """
 
     checkpoint_dirname = "tutorial-checkpoints"
@@ -13073,9 +13119,6 @@ class _TutorialLearnerMixin:
         self.checkpoint = manifest
         self.tutorial = data.decode("utf-8")
         return True
-
-    def _codex_config_text(self):
-        return _codex_config_text().replace("multi_agent = true", "multi_agent = false")
 
     def _resource_instructions(self):
         lock = self._resource_lock
@@ -13361,14 +13404,7 @@ class _CodexTutorialLearner(_TutorialLearnerMixin, _CodexGameClient):
 
 
 class _ClaudeCodeTutorialLearner(_TutorialLearnerMixin, _ClaudeCodeGameClient):
-    def _cli_options(self):
-        options = list(super()._cli_options())
-        index = options.index("--disallowedTools") + 1
-        # Claude Code 2.x names its subagent tool Agent; older builds call it Task.
-        options[index] = ",".join(
-            (*_Arena.CLAUDE_CODE_DISALLOWED_TOOLS, "Agent", "Task")
-        )
-        return tuple(options)
+    """Claude Code preparation with the tutorial sandbox and learner tools."""
 
 
 class _BookLearnerMixin(_TutorialLearnerMixin):

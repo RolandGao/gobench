@@ -343,12 +343,13 @@ def build_run_types(past_run_names):
                 "gpt6.3-astra-high-api-multi",
                 "gpt6.2-sol-low-api-multi",
                 "gpt6.1-terra-low-api-multi",
+                "claude-opus-5-5-low-api-multi",
             )
         },
         **{
             name: _llm_run_config((name,), total_games=300)
             for name in (
-                f"gpt6.3-astra-high-codex-engine-60s-{hours}h" for hours in (1, 2, 4)
+                f"gpt6.3-astra-high-codex-engine-60s-{hours}h" for hours in (1, 2, 4, 8)
             )
         },
         "many_llm": _llm_run_config(("gpt-5.4-low-api", "gpt5.6-sol-low-api")),

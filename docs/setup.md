@@ -10,6 +10,12 @@ python3 -m venv .venv
 python3 -m pip install -e .
 ```
 
+LLM matchmaking excludes KataGo's 60- and 600-playout variants across all
+tracks. Their single-visit networks remain eligible. KataGo-only matches,
+historical ratings, and the training ladder still include the variants.
+Before resuming an older batch with a pending multi-playout opponent, replace
+both games in that color-swapped pair and set aside any partial results.
+
 GPT `-api` and `-api-multi` players use your ChatGPT/Codex subscription OAuth
 login: run `codex login` first. Arena reads `$CODEX_HOME/auth.json` (default
 `~/.codex/auth.json`) and calls `https://chatgpt.com/backend-api/codex/responses`
@@ -131,7 +137,11 @@ one continuous active clock, including its retry overhead.
 Training and evaluation share these default resource limits: one exclusive
 physical CPU core with all its SMT siblings, 4096 MiB RAM, no swap, 2048 MiB writable filesystem capacity
 (less filesystem metadata), 256 processes/threads combined, and no GPU.
-All subagents share the allocation. The lowest numbered physical core and all
+New Track 2 and Track 3.x runs disable subagents. Codex disables both
+`multi_agent` and `multi_agent_v2`, and Claude Code blocks `Agent` and `Task`.
+Resuming an older Track 2 run preserves its original tool settings.
+
+The lowest numbered physical core and all
 its siblings stay available to the OS and ordinary processes. Each training or
 evaluation holds one of the other cores; an N-core host supports N-1 concurrent
 allocations. A one-core host fails with an `only 1 core` error. Color-swapped
@@ -259,8 +269,8 @@ Inside the sandbox, one persistent `claude -p --input-format stream-json
 and transcripts live in `/harness-home` on the workspace disk image, so they
 are part of the checkpoint. The CLI runs with `--dangerously-skip-permissions`,
 `--strict-mcp-config` (no MCP servers), `--model` and `--effort` from the
-player name, and with `WebSearch` and `WebFetch` disallowed. Every model alias,
-subagent, and background request is pinned to the player's model, and Claude
+player name, and with `WebSearch`, `WebFetch`, `Agent`, and `Task` disallowed.
+Every model alias and background request is pinned to the player's model, and Claude
 Code's own retries are disabled so the arena retries with the evaluation clock
 paused. Claude Code believes it uses a subscription OAuth login (a placeholder
 token); the host-side proxy accepts only `POST /v1/messages` (and
@@ -342,9 +352,8 @@ GOBENCH_RESOURCE_TESTS=1 .venv/bin/python -m unittest tests.test_codex_engine_wo
 
 Track 3 measures whether a model can compress what it learns into a portable
 text artifact. A learning agent runs in the Track 2 sandbox, with the same
-runtimes (Codex or Claude Code), core, RAM/disk/task limits and wall clock,
-but with **subagents disabled** (Claude Code's `Agent`/`Task` tools; Codex's
-`multi_agent` feature). Its only output is `/workspace/tutorial.md`. At the
+runtimes (Codex or Claude Code), resource limits, wall clock, and subagent
+restrictions. Its only output is `/workspace/tutorial.md`. At the
 deadline the file is cut to its first **5,000 tokens** of tiktoken
 `o200k_base` (the same tokenizer for every model) and frozen. No other
 workspace state reaches evaluation.

@@ -24,6 +24,18 @@ def _fake_codex_run_turn(_client, thread, prompt, **options):
 
 
 class ConfigurationSurfaceTests(unittest.TestCase):
+    def test_astra_63_track_two_profiles(self):
+        for hours in (1, 2, 4, 8):
+            name = f"gpt6.3-astra-high-codex-engine-60s-{hours}h"
+            with self.subTest(profile=name):
+                config = arena.RUN_TYPES[name]
+                self.assertEqual(config.active_players, (name,))
+                self.assertEqual(config.total_games, 300)
+                _, player = arena._llm_player_config(name)
+                settings = arena._codex_workspace_settings(player.agentic_harness)
+                self.assertEqual(settings.training_seconds, hours * 3600)
+                self.assertEqual(settings.evaluation_seconds, 60)
+
     def test_cli_help_advertises_run_selection_options(self):
         result = subprocess.run(
             [sys.executable, arena.__file__, "--help"],
@@ -403,6 +415,27 @@ class ConfigurationSurfaceTests(unittest.TestCase):
 
 
 class PlayoutPlayerTests(unittest.TestCase):
+    def test_llm_matchmaking_filters_the_full_roster_but_keeps_base_networks(self):
+        for profile in ("gpt6.3-astra-low-api-multi", "gpt6.3-astra-high-codex-engine-60s-2h"):
+            config = arena.RUN_TYPES[profile]
+            with self.subTest(profile=profile), mock.patch.object(arena._State, "config", config):
+                roster = (*config.active_players, *arena._CURRENT_PLAYER_POOL)
+                opponents = arena._llm_matchmaking_opponents(roster)
+                self.assertEqual(tuple(opponents), arena._NO_MULTI_PLAYOUT_PLAYER_POOL)
+                for variant in arena._MULTI_PLAYOUT_PLAYER_POOL:
+                    self.assertIn(arena._network_name_for_player(variant), opponents)
+                    self.assertIn(variant, arena.RUN_TYPES["katago_only"].opponent_players)
+
+    def test_old_pending_multi_playout_game_cannot_bypass_llm_matchmaking(self):
+        name = "gpt6.3-astra-high-codex-engine-60s-2h"
+        with tempfile.TemporaryDirectory() as tmp:
+            for opp in arena._MULTI_PLAYOUT_PLAYER_POOL:
+                slot = arena.ScheduledGame(1, 1, opp, name)
+                with self.subTest(opp=opp), self.assertRaisesRegex(arena.ArenaError, "Reschedule"):
+                    arena.run_llm_games(
+                        [slot], [arena.Player(opp, None)], Path(tmp), progress=None
+                    )
+
     def test_filtered_player_pools_partition_the_current_pool(self):
         pools = {
             name: set(getattr(arena, name))
@@ -2028,6 +2061,8 @@ class CodexPlayerTests(unittest.TestCase):
             "apps",
             "browser_use",
             "image_generation",
+            "multi_agent",
+            "multi_agent_v2",
             "remote_plugin",
             "skill_mcp_dependency_install",
             "standalone_web_search",

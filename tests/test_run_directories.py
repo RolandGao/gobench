@@ -46,6 +46,22 @@ class RunDirectoryTests(unittest.TestCase):
         kata, *_ = self.open(self.config(active_players=[arena._CURRENT_PLAYER_POOL[1]]))
         self.assertRegex(kata.name, r"^arena_katago_\d{8}_\d{6}_\d{6}_[0-9a-f]{8}$")
 
+    def test_resume_preserves_subagent_policy_only_for_legacy_workspace_runs(self):
+        self.enterContext(mock.patch.object(arena._State, "legacy_subagent_players", frozenset()))
+        for self.name in ("gpt6-astra-high-codex-engine-60s-1h",
+                          "claude-opus-5-5-high-claude-code-2h"):
+            saved = self.config()
+            bot = saved["bots"][0]
+            self.assertFalse(bot.pop("subagents"))
+            if "claude_code_disallowed_tools" in bot:
+                bot["claude_code_disallowed_tools"] = ["WebSearch", "WebFetch"]
+            run, work, *_ = self.open(saved)
+            self.assertFalse(arena._State.legacy_subagent_players)
+            arena._write_game_records(work / "games.jsonl", [])
+            _, _, resumed, *_ = arena._open_run(run, self.config(), [], lambda _: True, {})
+            self.assertEqual(resumed["bots"], [bot])
+            self.assertEqual(arena._State.legacy_subagent_players, {self.name})
+
     def test_existing_directory_requires_final_runs_even_if_empty(self):
         run = self.root / "log" / self.name
         run.mkdir(parents=True)
