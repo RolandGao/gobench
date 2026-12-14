@@ -24,6 +24,11 @@ Edit the `CONFIG = ArenaConfig(...)` block near the top of [arena.py](arena.py),
 python arena.py
 ```
 
+## ChessBench (Track 2.1)
+
+See the [separate chess engine evaluator](docs/chessbench.md) for the
+Stockfish–Reckless pilot and the UCI submission interface.
+
 ## Summary
 
 Generate a summary of the configured historical runs:

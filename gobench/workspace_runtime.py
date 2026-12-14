@@ -24,6 +24,7 @@ import time
 import uuid
 from dataclasses import asdict, dataclass
 from pathlib import Path
+from typing import ClassVar
 
 
 PROTOCOL_VERSION = "codex-preparation-v2"
@@ -254,6 +255,178 @@ def _reserve_core(parent):
             if lock is not None:
                 lock.close()
             os.close(parent_fd)
+
+
+class WorkspaceBubblewrap:
+    """Harness-neutral bubblewrap launcher for one persistent workspace process."""
+
+    error = WorkspaceError
+    _launcher_cache: ClassVar[dict[str, tuple[str, ...]]] = {}
+    _launcher_lock: ClassVar[threading.Lock] = threading.Lock()
+
+    def __init__(self, workspace, runtime_dir, proxy_socket, *, binary=None):
+        self.workspace = Path(workspace).resolve()
+        self.runtime_dir = Path(runtime_dir).resolve()
+        # Code-only evaluation has no model proxy and therefore no socket.
+        self.proxy_socket = (
+            None if proxy_socket is None else Path(proxy_socket).resolve()
+        )
+        self._configured_binary = binary
+
+    def _binary(self):
+        binary = self._configured_binary or shutil.which("bwrap")
+        if binary is None:
+            raise self.error(
+                "bubblewrap (bwrap) is required for workspace agent harnesses"
+            )
+        resolved = Path(binary).resolve()
+        if not resolved.is_file() or not os.access(resolved, os.X_OK):
+            raise self.error(f"bubblewrap is not executable: {resolved}")
+        return str(resolved)
+
+    @classmethod
+    def _probe_command(cls, binary, prefix):
+        return (
+            *prefix,
+            binary,
+            "--die-with-parent",
+            "--new-session",
+            "--unshare-user",
+            "--unshare-all",
+            "--disable-userns",
+            "--assert-userns-disabled",
+            "--cap-drop",
+            "ALL",
+            *cls._system_mounts(),
+            "--proc",
+            "/proc",
+            "--dev",
+            "/dev",
+            "--",
+            "/usr/bin/true",
+        )
+
+    @classmethod
+    def _launcher_prefix(cls, binary):
+        with cls._launcher_lock:
+            cached = cls._launcher_cache.get(binary)
+            if cached is not None:
+                return cached
+
+            candidates = [()]
+            restriction = Path("/proc/sys/kernel/apparmor_restrict_unprivileged_userns")
+            try:
+                apparmor_restricts_userns = (
+                    restriction.read_text(encoding="utf-8").strip() == "1"
+                )
+            except OSError:
+                apparmor_restricts_userns = False
+            aa_exec = shutil.which("aa-exec")
+            if apparmor_restricts_userns and aa_exec is not None:
+                candidates.append(
+                    (str(Path(aa_exec).resolve()), "-p", "userbindmount", "--")
+                )
+
+            errors = []
+            for prefix in candidates:
+                try:
+                    result = subprocess.run(
+                        cls._probe_command(binary, prefix),
+                        check=False,
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.PIPE,
+                        text=True,
+                        timeout=10,
+                    )
+                except (OSError, subprocess.SubprocessError) as exc:
+                    errors.append(f"{type(exc).__name__}: {exc}")
+                    continue
+                if result.returncode == 0:
+                    cls._launcher_cache[binary] = prefix
+                    return prefix
+                detail = result.stderr.strip().replace("\n", " ")
+                errors.append(detail or f"exit status {result.returncode}")
+
+            detail = "; ".join(errors)
+            raise cls.error(
+                "bubblewrap cannot create the required unprivileged namespaces"
+                + (f": {detail}" if detail else "")
+            )
+
+    @staticmethod
+    def _system_mounts():
+        args = ["--ro-bind", "/usr", "/usr"]
+        for path in (Path("/bin"), Path("/lib"), Path("/lib64")):
+            if path.is_symlink():
+                args += ["--symlink", os.readlink(path), str(path)]
+            elif path.exists():
+                args += ["--ro-bind", str(path), str(path)]
+        certificates = Path("/etc/ssl/certs")
+        if certificates.is_dir():
+            args += ["--ro-bind", str(certificates), str(certificates)]
+        return args
+
+    def command(
+        self,
+        inner_command,
+        environment,
+        readonly_mounts=(),
+        writable_mounts=(),
+        hidden_paths=(),
+    ):
+        binary = self._binary()
+        launcher_prefix = self._launcher_prefix(binary)
+        args = [
+            "/usr/bin/env",
+            "-i",
+            "PATH=/usr/bin:/bin",
+            *launcher_prefix,
+            binary,
+            "--die-with-parent",
+            "--new-session",
+            "--unshare-user",
+            "--unshare-all",
+            "--disable-userns",
+            "--assert-userns-disabled",
+            "--cap-drop",
+            "ALL",
+            "--clearenv",
+        ]
+        for name, value in environment.items():
+            args += ["--setenv", str(name), str(value)]
+        args += self._system_mounts()
+        args += [
+            "--proc",
+            "/proc",
+            "--dev",
+            "/dev",
+            "--tmpfs",
+            "/usr/local",
+            "--tmpfs",
+            "/tmp",
+            "--tmpfs",
+            "/harness-home",
+            "--dir",
+            "/runtime",
+            "--bind",
+            str(self.workspace),
+            "/workspace",
+            "--ro-bind",
+            str(self.runtime_dir),
+            "/runtime-files",
+        ]
+        if self.proxy_socket is not None:
+            args += ["--ro-bind", str(self.proxy_socket), "/runtime/openai.sock"]
+        for source, destination in writable_mounts:
+            args += ["--bind", str(Path(source).resolve()), str(destination)]
+        for source, destination in readonly_mounts:
+            args += ["--ro-bind", str(Path(source).resolve()), str(destination)]
+        for path in hidden_paths:
+            resolved = Path(path).resolve()
+            if resolved.is_relative_to("/usr") and resolved.exists():
+                args += ["--ro-bind", "/dev/null", str(resolved)]
+        args += ["--chdir", "/workspace", *map(str, inner_command)]
+        return tuple(args)
 
 
 class WorkspaceVolume:

@@ -14,12 +14,13 @@ dynamic = ["dependencies"]
 
 [project.scripts]
 gobench = "arena:main"
+chessbench = "chessbench.__main__:main"
 
 [tool.setuptools]
 py-modules = ["arena"]
 
 [tool.setuptools.packages.find]
-include = ["gobench*", "analysis*", "examples*"]
+include = ["gobench*", "chessbench*", "analysis*", "examples*"]
 
 [tool.setuptools.dynamic]
 dependencies = {file = ["requirements.txt"]}
