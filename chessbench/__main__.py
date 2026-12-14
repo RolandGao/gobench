@@ -18,13 +18,10 @@ from .uci import LIMITS
 
 
 def schedule(manifest):
-    opponents = [(RE, SF)]
-    if "Candidate" in manifest["engines"]:
-        opponents = [("Candidate", SF), ("Candidate", RE)]
+    first = "Candidate" if "Candidate" in manifest["engines"] else RE
     for key, moves in manifest["openings"].items():
-        for first, second in opponents:
-            yield first, second, key, moves
-            yield second, first, key, moves
+        yield first, SF, key, moves
+        yield SF, first, key, moves
 
 
 def report(games, *, rated=True):
@@ -111,20 +108,13 @@ def run(args, engines, manifest):
         games = list(pool.map(task, enumerate(schedule(manifest), start=1)))
     finally:
         pool.shutdown(cancel_futures=True)
-    matchups = [
-        report(
-            [game for game in games if opponent in (game["white"], game["black"])],
-            rated=bool(args.pairs) and not args.local,
-        )
-        for opponent in ([SF, RE] if args.candidate else [SF])
-    ]
     forfeits = sum(bool(g["failure"]) for g in games)
     summary = {
         "games": len(games),
         "sandboxed": not args.local,
         "verified": True,
         "forfeits": forfeits,
-        "matchups": matchups,
+        "matchups": [report(games, rated=bool(args.pairs) and not args.local)],
         "startpos_only": not args.pairs,
     }
     if not args.candidate:
@@ -157,7 +147,7 @@ def main(argv=None):
     parser.add_argument(
         "--pairs",
         type=int,
-        help="book pairs per opponent (pilot 20, candidate 100, 0 for startpos only)",
+        help="book pairs per opponent (pilot 20, candidate 50, 0 for startpos only)",
     )
     parser.add_argument(
         "--prompt",
@@ -179,7 +169,7 @@ def main(argv=None):
     if args.local and args.candidate:
         parser.error("Candidates require Linux isolation")
     if args.pairs is None:
-        args.pairs = 100 if args.candidate or args.prompt else 20
+        args.pairs = 50 if args.candidate or args.prompt else 20
     if not (
         0 <= args.pairs <= 11172
         and args.jobs >= 1
@@ -201,7 +191,9 @@ def main(argv=None):
         parser.error("Keep the run and asset cache outside the sandbox's /usr mount")
     machine = host()
     try:
-        engines, selected = prepare(machine, args.pairs, args.seed)
+        engines, selected = prepare(
+            machine, args.pairs, args.seed, include_reckless=args.candidate is None
+        )
         if args.candidate:
             if args.output.resolve().is_relative_to(args.candidate.resolve()):
                 raise ValueError(

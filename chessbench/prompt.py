@@ -6,7 +6,7 @@ from .uci import LIMITS
 def agent_prompt(
     seconds=60,
     increment_ms=600,
-    pairs=100,
+    pairs=50,
     *,
     preparation_remaining=None,
     logical_cpus=None,

@@ -181,13 +181,33 @@ class ChessBenchTests(unittest.TestCase):
         )
         self.assertEqual(
             [m[:2] for m in matches],
-            [
-                ("Candidate", SF),
-                (SF, "Candidate"),
-                ("Candidate", RE),
-                (RE, "Candidate"),
-            ],
+            [("Candidate", SF), (SF, "Candidate")],
         )
+
+    def test_candidate_defaults_to_100_stockfish_games(self):
+        self.path.mkdir()
+        self.engine("engine").source.rename(self.path / "engine")
+        with (
+            mock.patch("chessbench.__main__.sys.platform", "linux"),
+            mock.patch(
+                "chessbench.__main__.host",
+                return_value={"system": "Linux", "machine": "x86_64", "flags": []},
+            ),
+            mock.patch.object(assets, "CACHE", self.root),
+            mock.patch.object(
+                assets, "fetch", return_value=self.path / "engine"
+            ) as fetch,
+            mock.patch.object(
+                assets, "openings", return_value={str(i): ["e2e4"] for i in range(50)}
+            ) as openings,
+            mock.patch("chessbench.__main__.run", return_value=0) as run,
+        ):
+            main(["--candidate", str(self.path), "--output", str(self.root / "out")])
+        self.assertEqual(openings.call_args.args[1], 50)
+        self.assertFalse(any("reckless" in c.args[0] for c in fetch.call_args_list))
+        manifest = run.call_args.args[2]
+        self.assertEqual(set(manifest["engines"]), {SF, "Candidate"})
+        self.assertEqual(len(list(schedule(manifest))), 100)
 
     def test_score_and_paired_intervals(self):
         def result(i, score):

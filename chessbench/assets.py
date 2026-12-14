@@ -164,20 +164,20 @@ def inventory(directory):
     return files
 
 
-def prepare(machine, pairs, seed):
+def prepare(machine, pairs, seed, *, include_reckless=True):
     sf, re = builds(machine)
     CACHE.mkdir(parents=True, exist_ok=True)
     book = fetch("book.zip", BOOK_URL, BOOK_SHA) if pairs else None
     name = f"stockfish-{sf}-universal"
     archive = fetch(sf + ".tar.gz", SF_URL + name + ".tar.gz", STOCKFISH[sf][0])
     stockfish = fetch("stockfish-" + sf, archive, STOCKFISH[sf][1], "stockfish/" + name)
-    name = "reckless-" + re
-    reckless = fetch(name, RECKLESS_URL + name, RECKLESS[re])
+    references = [(SF, stockfish, STOCKFISH[sf][1])]
+    if include_reckless:
+        name = "reckless-" + re
+        reckless = fetch(name, RECKLESS_URL + name, RECKLESS[re])
+        references.append((RE, reckless, RECKLESS[re]))
     engines = {}
-    for label, path, digest in (
-        (SF, stockfish, STOCKFISH[sf][1]),
-        (RE, reckless, RECKLESS[re]),
-    ):
+    for label, path, digest in references:
         path.chmod(0o755)
         options = {"Threads": 2, "Hash": 256}
         if label == SF:

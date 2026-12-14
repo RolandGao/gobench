@@ -70,14 +70,15 @@ The evaluator accepts an already prepared directory containing an executable
 named `engine` and its supporting files. Use ordinary files and directories
 without symlinks. Every game starts from a fresh copy in `/workspace`.
 
-The standard candidate run plays **100 opening pairs against each reference**
-(400 games). Both opponents use the same sample. Each opening supplies four
+The standard candidate run plays **100 games against Stockfish 19** on 50
+openings with colors reversed. Reckless is only used for the reference pilot.
+Candidate runs skip the Reckless download. Each opening supplies four
 moves per side, with no clock cost or increment. The referee samples without
 replacement from 11,172 lines using `--seed` (default 21). Use a private seed
 for a held-out run and keep it fixed across submissions. The engine sees
 only the current game's move history. It must also be able to play from the
 initial position. Use `--pairs 0` in a separate output directory for an
-unrated pair from move one against each opponent.
+unrated pair from move one against Stockfish.
 
 Use the same `--pairs`, `--seconds`, and `--increment` overrides with
 `--prompt` and the match command. Times are in seconds on the command line.
