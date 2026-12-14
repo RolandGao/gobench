@@ -1,0 +1,3 @@
+game,batch,black,white,result,winner,score_black,moves,source,llm_moves,llm_illegal_moves,llm_api_problems,llm_api_seconds,llm_cost_usd
+1,1,claude-opus-5-5-low-api-multi,kata1-b6c96-s16525312-d2925067-temp-0.7,W+88.0,kata1-b6c96-s16525312-d2925067-temp-0.7,0,140,anthropic_messages_api,70,0,0,144.469475,0.820277400000
+2,1,kata1-b6c96-s16525312-d2925067-temp-0.7,claude-opus-5-5-low-api-multi,W+6.0,claude-opus-5-5-low-api-multi,0,60,anthropic_messages_api,30,0,0,65.964993,0.273994800000
