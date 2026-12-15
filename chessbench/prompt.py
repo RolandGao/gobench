@@ -22,7 +22,7 @@ def agent_prompt(
     if preparation_limits:
         resources = (
             f"During preparation you have {preparation_limits['cpu_cores']} physical "
-            f"CPU cores{siblings} (one core shared with host services), "
+            f"CPU cores{siblings} exclusively, "
             f"{preparation_limits['memory_mib']} MiB RAM and "
             f"{preparation_limits['storage_mib']} MiB writable storage. "
             "You may parallelize preparation. Use /tmp for training data and other "

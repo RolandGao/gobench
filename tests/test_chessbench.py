@@ -177,10 +177,10 @@ class ChessBenchTests(unittest.TestCase):
 
     def test_large_preparation_does_not_expand_evaluation(self):
         text = agent_prompt(
-            preparation_remaining=28800, logical_cpus=32,
-            preparation_limits={"cpu_cores": 16, "memory_mib": 65536, "storage_mib": 65536},
+            preparation_remaining=28800, logical_cpus=30,
+            preparation_limits={"cpu_cores": 15, "memory_mib": 65536, "storage_mib": 65536},
         )
-        self.assertIn("16 physical CPU cores with 32 logical CPUs", text)
+        self.assertIn("15 physical CPU cores with 30 logical CPUs", text)
         self.assertIn("65536 MiB RAM and 65536 MiB writable storage", text)
         self.assertIn("1 physical CPU core with 2 logical CPUs, 4096 MiB RAM, "
                       "2048 MiB writable storage", text)

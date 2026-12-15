@@ -171,13 +171,12 @@ class CoreLease:
     running sandbox on a core that another evaluation is about to acquire.
     """
 
-    def __init__(self, *, whole_host=False):
+    def __init__(self, *, all_workers=False):
         physical_cores()  # Fail before spawning or waiting on a one-core host.
-        self.whole_host = whole_host
         self.process = subprocess.Popen(
             ["sudo", "-n", sys.executable, str(Path(__file__).resolve()),
              "reserve-core", "--parent", str(os.getpid()),
-             *(["--whole-host"] if whole_host else [])],
+             *(["--all-workers"] if all_workers else [])],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             text=True,
         )
@@ -208,47 +207,39 @@ class CoreLease:
                 process.stderr.close()
 
 
-def _reserve_core(parent, whole_host=False):
+def _reserve_core(parent, all_workers=False):
     """Privileged entry point. Only this helper creates/releases core partitions."""
     cores = physical_cores()
     lock_root = Path("/run/gobench-cores")
     lock_root.mkdir(mode=0o700, exist_ok=True)
     parent_fd = os.pidfd_open(parent)
-    if whole_host:
-        # Preparation on a dedicated VM shares the host's housekeeping core.
-        # Exclude concurrent games using the same locks as single-core leases.
-        with contextlib.ExitStack() as stack:
-            stack.callback(os.close, parent_fd)
-            for group in cores[1:]:
-                handle = stack.enter_context((lock_root / f"core-{group[0]}.lock").open("a+b"))
-                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            cpus = [cpu for group in cores for cpu in group]
-            unit = "chesspreparation.slice"
-            checked(["systemctl", "stop", unit])
-            checked(["systemctl", "start", unit])
-            stack.callback(checked, ["systemctl", "stop", unit])
-            print(json.dumps({"cpus": cpus, "slice": unit}), flush=True)
-            select.select([sys.stdin, parent_fd], [], [])
-        return 0
-    lock = None
+    locks = []
     unit = None
     try:
-        # The lowest numbered physical core (including all its SMT siblings)
-        # always stays in the host partition. Each remaining core is independent.
-        while lock is None:
+        # Reserve all workers together for multicore preparation, or one
+        # worker per match. Never lease the host core or any of its siblings.
+        while True:
             if select.select([sys.stdin, parent_fd], [], [], 0)[0]:
                 return 0
-            for cpus in cores[1:]:
-                candidate = (lock_root / f"core-{cpus[0]}.lock").open("a+b")
+            for group in cores[1:]:
+                candidate = (lock_root / f"core-{group[0]}.lock").open("a+b")
                 try:
                     fcntl.flock(candidate, fcntl.LOCK_EX | fcntl.LOCK_NB)
                 except BlockingIOError:
                     candidate.close()
+                    if all_workers:
+                        break
                     continue
-                lock = candidate
+                locks.append(candidate)
+                if not all_workers:
+                    break
+            if len(locks) == (len(cores) - 1 if all_workers else 1):
                 break
-            if lock is None:
-                time.sleep(0.1)
+            for held in locks:
+                held.close()
+            locks.clear()
+            time.sleep(0.1)
+        cpus = tuple(cpu for core in cores[1:] for cpu in core) if all_workers else group
         unit = f"gobenchcore{cpus[0]}.slice"
         # Clean up even if a previous helper was itself killed with SIGKILL.
         checked(["systemctl", "stop", unit])
@@ -270,8 +261,8 @@ def _reserve_core(parent, whole_host=False):
                 checked(["systemctl", "stop", unit])
                 checked(["systemctl", "revert", unit])
         finally:
-            if lock is not None:
-                lock.close()
+            for held in locks:
+                held.close()
             os.close(parent_fd)
 
 
@@ -669,9 +660,8 @@ class ProcessScope:
         # Verify actual controller values, rather than trusting accepted flags.
         quota, _period = (self.cgroup / "cpu.max").read_text().split()
         partition = Path("/sys/fs/cgroup") / self.core.slice
-        expected = "member" if self.core.whole_host else "root"
         if (self.cgroup.parent != partition
-                or (partition / "cpuset.cpus.partition").read_text().strip() != expected
+                or (partition / "cpuset.cpus.partition").read_text().strip() != "root"
                 or parse_cpu_list((self.cgroup / "cpuset.cpus.effective").read_text()) != set(self.core.cpus)
                 or quota != "max"):
             raise WorkspaceError("agent exclusive physical core was not enforced")
@@ -812,14 +802,14 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("operation", choices=("supervise", "reserve-core"))
     parser.add_argument("--unit")
-    parser.add_argument("--whole-host", action="store_true")
+    parser.add_argument("--all-workers", action="store_true")
     parser.add_argument("--parent", type=int, required=True)
     options, command = parser.parse_known_args()
     if command[:1] == ["--"]:
         command = command[1:]
     if options.operation == "reserve-core":
         try:
-            raise SystemExit(_reserve_core(options.parent, options.whole_host))
+            raise SystemExit(_reserve_core(options.parent, options.all_workers))
         except Exception as exc:
             print(json.dumps({"error": str(exc)}), flush=True)
             print(str(exc), file=sys.stderr)

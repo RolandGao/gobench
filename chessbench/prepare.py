@@ -17,14 +17,14 @@ from .prompt import agent_prompt
 from .uci import LIMITS
 
 PLAYER = "gpt6.3-astra-high-codex-engine-60s-8h"
-ROOT = Path("untracked_log/chessbench/astra63-16c/8h")
-PREPARATION = {"cpu_cores": 16, "memory_mib": 65536, "storage_mib": 65536}
+ROOT = Path("untracked_log/chessbench/astra63-15c/8h")
+PREPARATION = {"cpu_cores": 15, "memory_mib": 65536, "storage_mib": 65536}
 
 
 def prompt(remaining=None):
     return agent_prompt(
         pairs=50, preparation_remaining=remaining,
-        logical_cpus=32, preparation_limits=PREPARATION,
+        logical_cpus=30, preparation_limits=PREPARATION,
     )
 
 
@@ -34,7 +34,7 @@ class ChessPreparation(arena._CodexEngineGameClient):
 
     def _prepare(self):
         cores = physical_cores()
-        if len(cores) != PREPARATION["cpu_cores"] or any(len(c) != 2 for c in cores):
+        if len(cores) - 1 != PREPARATION["cpu_cores"] or any(len(c) != 2 for c in cores):
             raise WorkspaceError("Expected 16 physical cores with two threads each")
         if self.settings.training_seconds != 28800 or self.settings.evaluation_seconds != 60:
             raise WorkspaceError("Unexpected preparation or match clock")
@@ -46,7 +46,7 @@ class ChessPreparation(arena._CodexEngineGameClient):
         # volumes for both seats, independently of this preparation image.
         spec = {
             **self.settings.manifest(), **PREPARATION,
-            "cpu_allocation": "whole_host_shared_housekeeping_core",
+            "cpu_allocation": "exclusive_worker_cores_all_siblings",
             "player": self.player_name, "model": self.player.model,
             "effort": self.player.level, **self._runtime_specification(),
             "benchmark": "ChessBench 2.1", "prompt_template": prompt(),
@@ -55,7 +55,7 @@ class ChessPreparation(arena._CodexEngineGameClient):
         self.checkpoint_root.mkdir(parents=True, exist_ok=True)
         with (self.checkpoint_root / "preparation.lock").open("a+b") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
-            self._resource_lock = CoreLease(whole_host=True)
+            self._resource_lock = CoreLease(all_workers=True)
             self._ensure_checkpoint(spec)
 
     def _preparation_prompt(self):

@@ -55,18 +55,18 @@ pauses the waiting process group and cannot qualify as a pilot.
 
 Run `python -m chessbench.prepare` from the repository root on a dedicated
 Linux VM with 16 physical cores and two threads per core. This profile uses
-GPT-6.3 Astra High through the host Codex login. It leases all 32 logical
-CPUs during preparation. On the benchmark VM, host services share core zero.
+GPT-6.3 Astra High through the host Codex login. It leases 15 physical
+cores (30 logical CPUs) during preparation. Core zero stays with the host.
 The preparation sandbox has 64 GiB RAM and a 64 GiB writable volume.
 Use a filesystem with reflink support or allow space for a second volume
 while publishing the immutable checkpoint.
 
 The trainer exports only the frozen workspace to
-`untracked_log/chessbench/astra63-16c/8h/submission`. Scratch files in
+`untracked_log/chessbench/astra63-15c/8h/submission`. Scratch files in
 `/tmp` stay in the private checkpoint. After preparation exits, run
 
 ```sh
-root=untracked_log/chessbench/astra63-16c/8h
+root=untracked_log/chessbench/astra63-15c/8h
 python -m chessbench --candidate "$root/submission" --jobs 15 --output "$root/match"
 ```
 
