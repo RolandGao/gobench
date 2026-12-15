@@ -25,6 +25,14 @@ def prompt(remaining=None):
     return agent_prompt(
         pairs=50, preparation_remaining=remaining,
         logical_cpus=30, preparation_limits=PREPARATION,
+    ) + (
+        "\n\nA future run may continue from this checkpoint with additional "
+        "preparation time. The current run still ends after eight hours total. "
+        "Have your strongest working engine ready for evaluation by then. "
+        "Leave brief notes on what worked, how to resume, and what to try next. "
+        "Keep useful training data and checkpoints in /tmp, which is preserved "
+        "in the preparation image. The evaluation engine must run from "
+        "/workspace without those files."
     )
 
 
