@@ -10,6 +10,7 @@ def agent_prompt(
     *,
     preparation_remaining=None,
     logical_cpus=None,
+    preparation_limits=None,
 ):
     # The standalone preview has no running preparation clock or leased core.
     remaining = (
@@ -18,6 +19,24 @@ def agent_prompt(
         else ""
     )
     siblings = f" with {logical_cpus} logical CPUs" if logical_cpus is not None else ""
+    if preparation_limits:
+        resources = (
+            f"During preparation you have {preparation_limits['cpu_cores']} physical "
+            f"CPU cores{siblings} (one core shared with host services), "
+            f"{preparation_limits['memory_mib']} MiB RAM and "
+            f"{preparation_limits['storage_mib']} MiB writable storage. "
+            "You may parallelize preparation. Use /tmp for training data and other "
+            "scratch files. Only /workspace is copied into each evaluation game. "
+            "Keep the entire /workspace small enough to fit on the evaluation "
+            "filesystem including filesystem overhead and any runtime writes. "
+            "During evaluation your program has exclusive use of 1 physical CPU "
+            "core with 2 logical CPUs, "
+        )
+    else:
+        resources = (
+            "Your entire agent, and during evaluation your program, has exclusive "
+            f"use of 1 physical CPU core{siblings}, "
+        )
     opening = (
         "You should be able to play from scratch, but be ready to be evaluated "
         "with a diverse set of forced openings."
@@ -67,9 +86,8 @@ def agent_prompt(
         f"{remaining}During preparation, check /arena/clock.json for the "
         "preparation deadline if provided. Save useful code and notes "
         "incrementally. If a prior preparation turn finished, continue improving "
-        "or testing your program until time expires. Your entire agent, and "
-        "during evaluation your program, has exclusive use of 1 physical CPU "
-        f"core{siblings}, {LIMITS.memory_mib} MiB RAM, {LIMITS.storage_mib} MiB "
-        f"writable storage and {LIMITS.max_tasks} processes/threads. "
+        f"or testing your program until time expires. {resources}"
+        f"{LIMITS.memory_mib} MiB RAM, {LIMITS.storage_mib} MiB writable storage. "
+        f"Both phases allow {LIMITS.max_tasks} processes/threads. "
         "There is no GPU or swap. Subagents are disabled."
     )

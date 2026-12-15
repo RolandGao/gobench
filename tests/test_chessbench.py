@@ -175,6 +175,18 @@ class ChessBenchTests(unittest.TestCase):
         self.assertNotIn("forced openings", agent_prompt(pairs=0))
         self.assertNotIn("seconds of preparation time remaining", agent_prompt())
 
+    def test_large_preparation_does_not_expand_evaluation(self):
+        text = agent_prompt(
+            preparation_remaining=28800, logical_cpus=32,
+            preparation_limits={"cpu_cores": 16, "memory_mib": 65536, "storage_mib": 65536},
+        )
+        self.assertIn("16 physical CPU cores with 32 logical CPUs", text)
+        self.assertIn("65536 MiB RAM and 65536 MiB writable storage", text)
+        self.assertIn("1 physical CPU core with 2 logical CPUs, 4096 MiB RAM, "
+                      "2048 MiB writable storage", text)
+        self.assertEqual(uci.LIMITS, WorkspaceSettings())
+        self.assertNotIn("65536", agent_prompt())
+
     def test_candidate_pairing(self):
         matches = list(
             schedule({"engines": {"Candidate": {}}, "openings": {"1": ["e2e4"]}})

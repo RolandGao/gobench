@@ -24,9 +24,9 @@ kiwisolver==1.5.0
 matplotlib==3.11.1
 numpy==2.5.2
 openai==3.3.1
-# Latest stable Codex Python SDK verified 2026-10-13; keep its runtime paired.
-openai-codex==0.162.1
-openai-codex-cli-bin==0.162.1
+# Latest stable Codex Python SDK verified 2026-12-14; keep its runtime paired.
+openai-codex==0.177.4
+openai-codex-cli-bin==0.177.4
 packaging==26.3
 pillow==12.3.0
 pyasn1==0.6.4

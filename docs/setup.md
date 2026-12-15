@@ -166,8 +166,8 @@ content, including after files are deleted. `ls -l` shows logical image length;
 `du` shows allocated disk space.
 
 Install the Python dependencies from [requirements.txt](../requirements.txt); both
-`openai-codex` and `openai-codex-cli-bin` are pinned to **0.162.1** (the latest
-stable Python SDK release verified on 2026-10-13). On Ubuntu 24.04 the C++/make
+`openai-codex` and `openai-codex-cli-bin` are pinned to **0.177.4** (the latest
+stable Python SDK release verified on 2026-12-14). On Ubuntu 24.04 the C++/make
 toolchain can be installed with:
 
 ```sh

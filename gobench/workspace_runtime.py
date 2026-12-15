@@ -28,7 +28,7 @@ from typing import ClassVar
 
 
 PROTOCOL_VERSION = "codex-preparation-v2"
-SDK_VERSION = "0.162.1"
+SDK_VERSION = "0.177.4"
 CLAUDE_CODE_VERSION = "2.1.296"
 # Models first evaluated on a later Claude Code build keep that build fixed;
 # every other model keeps CLAUDE_CODE_VERSION.
@@ -171,11 +171,13 @@ class CoreLease:
     running sandbox on a core that another evaluation is about to acquire.
     """
 
-    def __init__(self):
+    def __init__(self, *, whole_host=False):
         physical_cores()  # Fail before spawning or waiting on a one-core host.
+        self.whole_host = whole_host
         self.process = subprocess.Popen(
             ["sudo", "-n", sys.executable, str(Path(__file__).resolve()),
-             "reserve-core", "--parent", str(os.getpid())],
+             "reserve-core", "--parent", str(os.getpid()),
+             *(["--whole-host"] if whole_host else [])],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             text=True,
         )
@@ -206,12 +208,28 @@ class CoreLease:
                 process.stderr.close()
 
 
-def _reserve_core(parent):
+def _reserve_core(parent, whole_host=False):
     """Privileged entry point. Only this helper creates/releases core partitions."""
     cores = physical_cores()
     lock_root = Path("/run/gobench-cores")
     lock_root.mkdir(mode=0o700, exist_ok=True)
     parent_fd = os.pidfd_open(parent)
+    if whole_host:
+        # Preparation on a dedicated VM shares the host's housekeeping core.
+        # Exclude concurrent games using the same locks as single-core leases.
+        with contextlib.ExitStack() as stack:
+            stack.callback(os.close, parent_fd)
+            for group in cores[1:]:
+                handle = stack.enter_context((lock_root / f"core-{group[0]}.lock").open("a+b"))
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            cpus = [cpu for group in cores for cpu in group]
+            unit = "chesspreparation.slice"
+            checked(["systemctl", "stop", unit])
+            checked(["systemctl", "start", unit])
+            stack.callback(checked, ["systemctl", "stop", unit])
+            print(json.dumps({"cpus": cpus, "slice": unit}), flush=True)
+            select.select([sys.stdin, parent_fd], [], [])
+        return 0
     lock = None
     unit = None
     try:
@@ -651,8 +669,9 @@ class ProcessScope:
         # Verify actual controller values, rather than trusting accepted flags.
         quota, _period = (self.cgroup / "cpu.max").read_text().split()
         partition = Path("/sys/fs/cgroup") / self.core.slice
+        expected = "member" if self.core.whole_host else "root"
         if (self.cgroup.parent != partition
-                or (partition / "cpuset.cpus.partition").read_text().strip() != "root"
+                or (partition / "cpuset.cpus.partition").read_text().strip() != expected
                 or parse_cpu_list((self.cgroup / "cpuset.cpus.effective").read_text()) != set(self.core.cpus)
                 or quota != "max"):
             raise WorkspaceError("agent exclusive physical core was not enforced")
@@ -793,13 +812,14 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("operation", choices=("supervise", "reserve-core"))
     parser.add_argument("--unit")
+    parser.add_argument("--whole-host", action="store_true")
     parser.add_argument("--parent", type=int, required=True)
     options, command = parser.parse_known_args()
     if command[:1] == ["--"]:
         command = command[1:]
     if options.operation == "reserve-core":
         try:
-            raise SystemExit(_reserve_core(options.parent))
+            raise SystemExit(_reserve_core(options.parent, options.whole_host))
         except Exception as exc:
             print(json.dumps({"error": str(exc)}), flush=True)
             print(str(exc), file=sys.stderr)
