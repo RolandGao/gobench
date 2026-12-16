@@ -1,0 +1,51 @@
+{
+  "evaluator_commit": "8f0e5d17e0fc1ba78357454f4279a37728887cd1",
+  "benchmark": "ChessBench 2.1",
+  "stockfish": "Stockfish 19",
+  "stockfish_sha256": "0f83d24cc46d2c66c60f16001af5444873bc112b7d028594513426894c12da19",
+  "stockfish_threads": 2,
+  "stockfish_hash_mib": 256,
+  "physical_cores": 1,
+  "memory_mib": 4096,
+  "initial_seconds": 60,
+  "increment_ms": 600,
+  "book_sha256": "32e31d75993723719d2e90e2338475a63c63f8adbb1bfe98a73efcfe837ad512",
+  "seed": 21,
+  "pairs": 50,
+  "runs": [
+    {
+      "preparation_hours": 16,
+      "model": "gpt-6.3-astra",
+      "effort": "high",
+      "executable_sha256": "12be47ef5bcc5273f6d8b1d05772df77ea8ec4388c786a8bba2d187449dffa2d",
+      "games": 100,
+      "results": {
+        "player": "Candidate",
+        "opponent": "Stockfish 19",
+        "wins": 1,
+        "draws": 32,
+        "losses": 67,
+        "score": 0.17,
+        "forfeits": 0,
+        "elo_difference": -275.5,
+        "chessbench_elo": 3516.5,
+        "score_ci95": [
+          0.135,
+          0.205
+        ],
+        "elo_difference_ci95": [
+          -322.7,
+          -235.4
+        ]
+      }
+    }
+  ],
+  "codex_version": "0.177.4",
+  "preparation_cores": 15,
+  "preparation_ram_mib": 65536,
+  "preparation_storage_mib": 65536,
+  "additional_preparation_hours": 8,
+  "parent_results_commit": "8f0e5d17e0fc1ba78357454f4279a37728887cd1",
+  "initial_shared_host_core_seconds": 193,
+  "initial_cores": 16
+}
