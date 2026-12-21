@@ -40,6 +40,7 @@ class PricingTests(unittest.TestCase):
             "gemini-4-neon": (3, .15, 15),
             "claude-opus-5": (5, .5, 25),
             "claude-opus-5-5": (4, .2, 20),
+            "claude-opus-5-6": (4, .2, 20),
             "claude-sonnet-5-5": (2, .2, 10),
             "claude-fable-5-1": (10, .25, 50),
             "claude-fable-5-2": (8, .2, 40),

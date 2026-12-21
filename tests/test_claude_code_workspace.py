@@ -27,6 +27,27 @@ PLAYER = "claude-opus-5-5-high-claude-code-2h"
 
 
 class ClaudeCodeRegistryTests(unittest.TestCase):
+    def test_opus_56_benchmark_profiles(self):
+        model = "claude-opus-5-6"
+        self.assertEqual(arena._claude_code_version(model), "2.1.354")
+        for hours in (None, 2, 4, 8):
+            harness = f"claude-code-engine-60s-{hours}h" if hours else "api-multi"
+            name = f"{model}-high-{harness}"
+            with self.subTest(name=name):
+                config = arena.RUN_TYPES[name]
+                self.assertEqual(config.active_players, (name,))
+                self.assertEqual(config.total_games, 300 if hours else 30)
+                manifest = arena._llm_player_manifest(name)
+                self.assertEqual((manifest["model"], manifest["effort"]), (model, "high"))
+                self.assertEqual(manifest["agentic_harness"], harness)
+                if hours:
+                    self.assertEqual(manifest["evaluation"], "code_only")
+                    self.assertEqual(manifest["evaluation_seconds"], 60)
+                    self.assertEqual(manifest["preparation_seconds"], hours * 3600)
+                    self.assertFalse(manifest["subagents"])
+                else:
+                    self.assertFalse(manifest["tools"])
+
     def test_players_profiles_and_training_budgets(self):
         for hours in (0, 1, 2, 4, 8):
             harness = f"claude-code-{hours}h"

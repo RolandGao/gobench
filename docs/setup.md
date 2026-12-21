@@ -248,12 +248,14 @@ Requirements, in addition to the Codex workspace host requirements above:
 
 - The **native** Claude Code executable for Linux (the self-contained ELF
   build, not the npm package), pinned per model: Opus 5.5 uses **2.1.296**
-  (`CLAUDE_CODE_VERSION` in `gobench/workspace_runtime.py`) and Fable 5.2 uses
-  **2.1.322** (`CLAUDE_CODE_MODEL_VERSIONS`):
+  (`CLAUDE_CODE_VERSION` in `gobench/workspace_runtime.py`), Fable 5.2 uses
+  **2.1.322**, and Opus 5.6 uses **2.1.354** (`CLAUDE_CODE_MODEL_VERSIONS`).
+  Install the version for the model you are evaluating.
 
   ```sh
   curl -fsSL https://claude.ai/install.sh | bash -s 2.1.296
   curl -fsSL https://claude.ai/install.sh | bash -s 2.1.322
+  curl -fsSL https://claude.ai/install.sh | bash -s 2.1.354
   ```
 
   Arena uses `ARENA_CLAUDE_CODE_BIN` when set, otherwise
@@ -294,6 +296,17 @@ one-hour cache writes at twice the base input rate. Checkpoints live under
 CLI stderr are in `claude-code-events.jsonl` and `claude-code-stderr.log`.
 
 ## Track 2 with code-only evaluation
+
+For Opus 5.6 at high effort, these profiles run 30 Track 1 games and 300
+Track 2 games per independent preparation budget. Only Track 2 uses the
+Claude Code executable. Track 1 uses the multi-turn Messages API.
+
+```sh
+python3 arena.py --run-type claude-opus-5-6-high-api-multi
+python3 arena.py --run-type claude-opus-5-6-high-claude-code-engine-60s-2h
+python3 arena.py --run-type claude-opus-5-6-high-claude-code-engine-60s-4h
+python3 arena.py --run-type claude-opus-5-6-high-claude-code-engine-60s-8h
+```
 
 The `codex-engine-<N>h` harnesses (for example
 `gpt6-astra-high-codex-engine-2h` or `gpt5.6-sol-high-codex-engine-1h`) prepare

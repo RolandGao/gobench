@@ -753,6 +753,7 @@ class _Arena:
                 )
                 for label, model, prices, cache_write_price in (
                     ("claude-opus-5-5", "claude-opus-5-5", (4.0, 0.2, 20.0), 5.0),
+                    ("claude-opus-5-6", "claude-opus-5-6", (4.0, 0.2, 20.0), 5.0),
                     ("fable-5.2", "claude-fable-5-2", (8.0, 0.2, 40.0), 10.0),
                 )
                 for name, player in _llm_effort_players(
@@ -1201,6 +1202,14 @@ class _Arena:
                     ("low", "medium", "high", "xhigh", "max"),
                     (10.0, 0.25, 50.0),
                     cache_write_price=12.5,
+                    max_output_tokens=128_000,
+                ),
+                **_llm_effort_players(
+                    "claude-opus-5-6",
+                    "claude-opus-5-6",
+                    ("low", "medium", "high", "xhigh", "max"),
+                    (4.0, 0.2, 20.0),
+                    cache_write_price=5.0,
                     max_output_tokens=128_000,
                 ),
                 **_llm_effort_players(

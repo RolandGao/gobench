@@ -32,7 +32,10 @@ SDK_VERSION = "0.177.4"
 CLAUDE_CODE_VERSION = "2.1.296"
 # Models first evaluated on a later Claude Code build keep that build fixed;
 # every other model keeps CLAUDE_CODE_VERSION.
-CLAUDE_CODE_MODEL_VERSIONS = {"claude-fable-5-2": "2.1.322"}
+CLAUDE_CODE_MODEL_VERSIONS = {
+    "claude-fable-5-2": "2.1.322",
+    "claude-opus-5-6": "2.1.354",
+}
 
 
 class WorkspaceError(RuntimeError):

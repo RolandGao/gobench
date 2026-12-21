@@ -11,6 +11,7 @@ MIN_GAMES = 14
 MODEL_LABELS = {
     "opus-5": "Claude Opus 5",
     "claude-opus-5-5": "Claude Opus 5.5",
+    "claude-opus-5-6": "Claude Opus 5.6",
     "claude-sonnet-5-5": "Claude Sonnet 5.5",
     "fable-5.1": "Claude Fable 5.1",
     "fable-5.2": "Claude Fable 5.2",
