@@ -90,6 +90,20 @@ class BookTests(unittest.TestCase):
 
 
 class NameTests(unittest.TestCase):
+    def test_opus_56_matches_astra_63_two_hour_book_protocol(self):
+        opus = arena.RUN_TYPES["book3.5-claude-opus-5-6-2h"]
+        astra = arena.RUN_TYPES["book3.5-gpt6.3-astra-2h"]
+        self.assertEqual(replace(opus, active_players=astra.active_players), astra)
+        self.assertEqual(opus.total_games, 1000)
+        player, = opus.active_players
+        bot = arena._llm_player_manifest(player)
+        self.assertEqual(bot["learner_player"], "claude-opus-5-6-high-claude-code-2h")
+        self.assertEqual(bot["learner_model"], "claude-opus-5-6")
+        reference = arena._llm_player_manifest(astra.active_players[0])
+        for field in ("subtrack", "network", "opponent", "book_move_limit",
+                      "learning_seconds", "max_visits", "learning_subagents"):
+            self.assertEqual(bot[field], reference[field], field)
+
     def test_book_player_is_a_track_3_checkpoint_player_without_an_api(self):
         spec = arena._book_player(PLAYER + "2")
         self.assertEqual((spec.network, spec.opponent, spec.hours, spec.replica),

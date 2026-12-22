@@ -466,6 +466,10 @@ Players are named `<student network>-book3.5-<learner>-<hours>h`, for example
 the same learners, hours and replicas as the other subtracks. Profiles such as
 `python3 arena.py --run-type book3.5-fable-5.2-4h` evaluate one.
 
+To give Opus 5.6 High the same two-hour opening-book task as GPT-6.3 Astra
+High, run `python3 arena.py --run-type book3.5-claude-opus-5-6-2h`. This
+profile uses Claude Code 2.1.354 and evaluates the frozen book in 1,000 games.
+
 The learner's sandbox is Track 3.2's: KataGo, every ladder network and
 `/arena/ladder.tsv`, no student tool, subagents disabled. The instructions
 name both bots with their Elo and give the exact engine command, so the

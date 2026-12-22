@@ -258,6 +258,7 @@ _BOOK_PLAYERS = {
         ("gpt6.2-astra", "gpt6.2-astra-high-codex"),
         ("gpt6.3-astra", "gpt6.3-astra-high-codex"),
         ("claude-opus-5-5", "claude-opus-5-5-high-claude-code"),
+        ("claude-opus-5-6", "claude-opus-5-6-high-claude-code"),
         ("fable-5.2", "fable-5.2-high-claude-code"),
     )
     for hours in (1, 2, 4, 8)
