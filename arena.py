@@ -238,6 +238,7 @@ _FINAL_RUNS = (
     "claude-opus-5-5-high-claude-code-engine-60s-4h",
     "claude-opus-5-6-high-claude-code-engine-60s-2h",
     "claude-opus-5-6-high-claude-code-engine-60s-4h",
+    "claude-opus-5-6-high-claude-code-engine-60s-8h",
     "fable-5.2-high-claude-code-engine-60s-1h",
     "fable-5.2-high-claude-code-engine-60s-2h",
     "fable-5.2-high-claude-code-engine-60s-4h",
