@@ -36,7 +36,7 @@ import uuid
 from collections import defaultdict, deque
 from dataclasses import asdict, astuple, dataclass, fields, replace
 from functools import cache, partial
-from itertools import islice, pairwise
+from itertools import chain, islice, pairwise
 from pathlib import Path
 from typing import ClassVar
 
@@ -75,6 +75,7 @@ from gobench.arena_config import (
     build_run_types,
 )
 from gobench.game_engine import COLS, GameResult, GoEngineError, KataGoGameEngine
+from gobench.pool_elo import Ladder, ProfileModel
 from gobench.workspace_runtime import (
     PROTOCOL_VERSION as WORKSPACE_PROTOCOL_VERSION,
     AgentClock,
@@ -2703,6 +2704,38 @@ def _information_weight(rating_difference):
     return _Arena.ELO_SCALE * _Arena.ELO_SCALE * prob * (1.0 - prob)
 
 
+def _placement_elo(elo, sd, games, points):
+    """Move the search target beyond the fitted Elo during an opening sweep.
+
+    A perfect record only bounds strength on one side. Probe a quarter of a
+    standard deviation farther after the first pair, half after further sweeps.
+    Even one draw ends the adjustment. The rating fit itself never changes.
+    """
+    if not games or 0 < points < games:
+        return elo
+    step = sd * (0.25 if games <= 2 else 0.5)
+    return elo + step if points == games else elo - step
+
+
+def _rematch_gain(gain, previous_games):
+    """Discount repeat pairs gently so a sparse opponent pool stays usable."""
+    return gain / (1.0 + 0.05 * previous_games)
+
+
+def _placement_record(player, games):
+    """Count committed games from this player's perspective, in either color."""
+    counts = defaultdict(int)
+    points = 0.0
+    for game in games:
+        if game.black == player:
+            counts[game.white] += 1
+            points += game.score_black
+        elif game.white == player:
+            counts[game.black] += 1
+            points += 1.0 - game.score_black
+    return counts, points
+
+
 def _paired_information_gain(
     covariance,
     left_index,
@@ -2777,6 +2810,7 @@ def information_gain_matrix(
         _check(missing)
     count = len(pos)
     _check(len(cov) != count + (color.parameter_count if color else 0))
+    cov = np.asarray(cov)
     mat = [[0.0] * len(names) for _ in names]
     obj_ids = sorted(pos.values()) if active is None else [pos[name] for name in active]
     _check(active_pairs_only and active is None)
@@ -5822,6 +5856,7 @@ def _llm_sampling_batch_size(size):
     """Whether size fits a final gain-sampled LLM batch (any even size)."""
     return (
         not _State.katago_mode
+        and not _State.config.llm_pool_elo
         and _State.config.llm_sampling_ci_half_width is not None
         and size > 0
         and size % 2 == 0
@@ -7305,7 +7340,22 @@ class _ArenaRun:
             or _State.config.active_player_prior_elo_sd <= 0.0
         )
         _check(_Arena.PROGRESS_INTERVAL_SECONDS <= 0)
+        if not isinstance(_State.config.llm_diverse_opponents, bool):
+            raise ArenaError("llm_diverse_opponents must be a boolean")
+        if not isinstance(_State.config.llm_pool_elo, bool):
+            raise ArenaError("llm_pool_elo must be a boolean")
+        if (
+            type(_State.config.llm_pool_elo_version) is not int
+            or _State.config.llm_pool_elo_version not in (1, 2)
+        ):
+            raise ArenaError("llm_pool_elo_version must be 1 or 2")
+        if _State.config.llm_pool_elo and _State.config.llm_diverse_opponents:
+            raise ArenaError("choose only one LLM matchmaking policy")
         if _State.katago_mode:
+            if _State.config.llm_pool_elo:
+                raise ArenaError("--pool-elo requires an LLM run")
+            if _State.config.llm_diverse_opponents:
+                raise ArenaError("--diverse-opponents requires an LLM run")
             _check(
                 not _State.config.active_players
                 or _State.config.batch_games <= 0
@@ -7407,18 +7457,37 @@ class _ArenaRun:
                 for name in _State.config.active_players
             )
             self.info_names = _State.config.active_players
+            rule = (
+                "sweep-adjusted information gain with a rematch discount"
+                if _State.config.llm_diverse_opponents
+                else "maximum-information-gain selection"
+            )
             self.policy = {
-                "rule": "maximum-information-gain selection with paired colors",
+                "rule": f"{rule} with paired colors",
                 "games_per_player_per_batch": _State.config.batch_games,
                 "selected_pairs_per_active_player": (_State.config.batch_games // 2),
                 "maximum_games_per_batch": _State.config.batch_games,
                 "selection": "deterministic maximum",
                 "completion_barrier": "per-player",
             }
-            if _State.config.llm_sampling_ci_half_width is not None:
+            if _State.config.llm_diverse_opponents:
+                self.policy["paired_selection"] = "diverse_v1"
+            if _State.config.llm_pool_elo:
+                version = _State.config.llm_pool_elo_version
+                self.policy.update(
+                    paired_selection=f"pool_elo_v{version}",
+                    rule=(
+                        "maximum expected reduction in squared full-pool Elo "
+                        "error with paired colors"
+                        if version == 1
+                        else "full-pool Elo gain adjusted for competitive games "
+                        "and rematches with paired colors"
+                    ),
+                )
+            elif _State.config.llm_sampling_ci_half_width is not None:
                 del self.policy["maximum_games_per_batch"]
                 self.policy.update(
-                    rule="maximum-information-gain selection with paired colors "
+                    rule=f"{rule} with paired colors "
                     "until the 95% CI is narrow enough, then one batch of all "
                     "remaining games sampled in proportion to gain",
                     sampling_after_ci_half_width_elo=(
@@ -7614,6 +7683,8 @@ class _ArenaRun:
         self.color = None
         self._history_fit = None
         self._active_fit = None
+        if _State.config.llm_pool_elo:
+            self._init_pool_elo()
         self.track = None
         if not _State.katago_mode:
             self.track = ArenaProgressTracker(
@@ -7622,6 +7693,99 @@ class _ArenaRun:
                 finished_games=len(self.done),
                 estimated_game_moves=_load_past_average_game_moves(self.past_dirs),
             )
+
+    def _init_pool_elo(self):
+        """Freeze opponent calibration before scheduling the first pair."""
+        self.pool_names = [name for name in self.pool if name not in self.info_names]
+        reference = self.meta.get("pool_elo_reference")
+        if reference is None:
+            if self.done or "pool_elo_reference" in self.meta:
+                raise ArenaError("saved run is missing its pool Elo reference")
+            fit = self._history_reference()[0]
+            reference = {
+                "opponents": self.pool_names,
+                "ratings": [fit.ratings[name] for name in self.pool_names],
+                "baselines": [
+                    fit.color.baseline_ratings[name] for name in self.pool_names
+                ],
+                "nodes": list(fit.color.nodes),
+                "coefficients": list(fit.color.coefficients),
+            }
+        config = _State.config
+        try:
+            ladder = Ladder(
+                reference["ratings"],
+                reference["baselines"],
+                reference["nodes"],
+                reference["coefficients"],
+                (config.active_player_prior_elo_mean, config.active_player_prior_elo_sd),
+            )
+            if (
+                reference["opponents"] != self.pool_names
+                or len(ladder.ratings) != len(self.pool_names)
+            ):
+                raise ValueError("opponents do not match the saved roster")
+        except (KeyError, ValueError, TypeError) as exc:
+            raise ArenaError(f"invalid pool Elo reference: {exc}") from exc
+        self.pool_model = ProfileModel(ladder, version=config.llm_pool_elo_version)
+        if "pool_elo_reference" not in self.meta:
+            self.meta["pool_elo_reference"] = reference
+            _write_json(self.run / "run.json", self.meta)
+
+    def _pool_posterior(self, player):
+        """Rebuild from committed pairs so restarts need no separate journal."""
+        post = self.pool_model.start()
+        positions = {name: i for i, name in enumerate(self.pool_names)}
+        scores = defaultdict(lambda: ([], []))
+        for game in chain(self._history_reference()[1], self.done):
+            if game.black == player:
+                scores[game.white][0].append(game.score_black)
+            elif game.white == player:
+                scores[game.black][1].append(1 - game.score_black)
+        for name, (black, white) in scores.items():
+            if name not in positions or len(black) != len(white):
+                raise ArenaError(
+                    f"expected paired games against a pool opponent: {name}"
+                )
+            for b, w in zip(black, white):
+                post.observe(positions[name], b + w)
+        return post
+
+    def _pool_gains(self, player):
+        values = self._pool_posterior(player).gains()[0]
+        gains = np.zeros((len(self.pool), len(self.pool)))
+        i = self.pool.index(player)
+        indices = [j for j, name in enumerate(self.pool) if name not in self.info_names]
+        gains[i, indices] = gains[indices, i] = values
+        return gains
+
+    def _pool_report(self):
+        results = {}
+        lines = [
+            f"Equal weight across {len(self.pool_names)} frozen opponents and both colors.",
+            "The Elo table below uses the conventional fit.",
+            "",
+        ]
+        for player in self.info_names:
+            post = self._pool_posterior(player)
+            scores = post.expected_scores()[0]
+            elo = float(post.estimate()[0])
+            games = int(post.games.sum())
+            results[player] = {
+                "elo": elo,
+                "games": games,
+                "expected_score": float(scores.mean()),
+                "opponent_scores": dict(zip(self.pool_names, scores.tolist())),
+            }
+            if player not in _State.config.ignore_players:
+                lines.append(
+                    f"{player}   {elo:.1f} Elo   {scores.mean():.2%} expected score"
+                    f"   {games} games   {np.count_nonzero(post.games)} opponents"
+                )
+        self.meta["pool_elo"] = results
+        path = self.temp_dir / "pool_elo.txt"
+        _replace_text(path, "\n".join(lines) + "\n")
+        return path
 
     def totals(self, games):
         if _State.katago_mode:
@@ -7841,22 +8005,44 @@ class _ArenaRun:
             matchup_path=matchup_path,
             all_llm_matchup_path=all_llm_matchup_path,
         )
+        if _State.config.llm_pool_elo:
+            sections.insert(0, ("Full-pool Elo", self._pool_report()))
         _write_report(self.run / "report.txt", sections)
         (self.run / "report.md").unlink(missing_ok=True)
         return snap
 
-    def latest_gains(self):
+    def latest_gains(self, *, diversify_for=None):
         if not _State.katago_mode:
             cov, pos = self._fit_active()
-            return information_gain_matrix(
+            ratings = self.elos
+            if diversify_for is not None:
+                player = diversify_for
+                # Use the same games as the fit, including resumed batches.
+                active_past = self._history_reference()[1]
+                counts, points = _placement_record(
+                    player, chain(active_past, self.done)
+                )
+                sd = math.sqrt(max(cov[pos[player]][pos[player]], 0.0))
+                target = _placement_elo(
+                    ratings[player], sd, sum(counts.values()), points
+                )
+                ratings = {**ratings, player: target}
+            gains = information_gain_matrix(
                 self.pool,
-                self.elos,
+                ratings,
                 cov,
                 pos,
                 color_advantage=self.color,
                 active_players=self.info_names,
                 active_pairs_only=True,
             )
+            if diversify_for is not None:
+                i = self.pool.index(diversify_for)
+                for j, opponent in enumerate(self.pool):
+                    gains[i][j] = gains[j][i] = _rematch_gain(
+                        gains[i][j], counts.get(opponent, 0)
+                    )
+            return gains
         fit = [*self.past, *self.done]
         self.elos, self.color = fit_ratings_and_color_advantage(
             fit, self.fit_names, self.elos, self.color
@@ -7919,7 +8105,7 @@ class _ArenaRun:
     def _sampling_pair_count(self, bot):
         """Pairs left for bot once its CI is narrow enough to sample them, else 0."""
         threshold = _State.config.llm_sampling_ci_half_width
-        if threshold is None:
+        if threshold is None or _State.config.llm_pool_elo:
             return 0
         cov, pos = self._fit_active()
         half_width = _Arena.CONFIDENCE_Z * math.sqrt(max(cov[pos[bot]][pos[bot]], 0.0))
@@ -7934,8 +8120,13 @@ class _ArenaRun:
         return pairs
 
     def submit_new(self, executor, bot):
-        gains = self.latest_gains()
         sampled_pairs = self._sampling_pair_count(bot)
+        diversify = _State.config.llm_diverse_opponents and not sampled_pairs
+        gains = (
+            self._pool_gains(bot)
+            if _State.config.llm_pool_elo
+            else self.latest_gains(diversify_for=bot if diversify else None)
+        )
         self.batch += 1
         work = self.temp_dir / f"batch-{self.batch:03d}"
         schedule = (
@@ -8385,6 +8576,12 @@ def _config_from_metadata(metadata):
     policy = metadata.get("batch_policy")
     if not isinstance(policy, dict):
         raise ArenaError("run metadata has invalid batch_policy")
+    paired_selection = policy.get("paired_selection")
+    pool_elo = paired_selection in ("pool_elo_v1", "pool_elo_v2")
+    if paired_selection is not None and (
+        mode or (not pool_elo and paired_selection != "diverse_v1")
+    ):
+        raise ArenaError("run metadata has invalid batch_policy.paired_selection")
     batch_key = "games_per_batch" if mode else "games_per_player_per_batch"
     batch_games = policy.get(batch_key)
     if not isinstance(batch_games, int) or isinstance(batch_games, bool):
@@ -8408,6 +8605,8 @@ def _config_from_metadata(metadata):
         else 1.0
     )
     sampling_ci = policy.get("sampling_after_ci_half_width_elo")
+    if pool_elo and sampling_ci is not None:
+        raise ArenaError("pool Elo requires updating after every pair")
     sampling_top_p = 0.95
     if not mode and sampling_ci is not None:
         sampling_ci = number(
@@ -8464,6 +8663,9 @@ def _config_from_metadata(metadata):
         katago_gain_top_p=gain_top_p,
         llm_sampling_ci_half_width=sampling_ci,
         llm_sampling_top_p=sampling_top_p,
+        llm_diverse_opponents=paired_selection == "diverse_v1",
+        llm_pool_elo=pool_elo,
+        llm_pool_elo_version=2 if paired_selection == "pool_elo_v2" else 1,
         workspace=workspace,
     )
 
@@ -8506,6 +8708,8 @@ def _resume_runs(value, total_games=None, sample_remaining=False):
         _metadata, config = _read_run_config(run)
         if total_games is not None:
             config = replace(config, total_games=total_games)
+        if sample_remaining and config.llm_pool_elo:
+            raise ArenaError("--sample-remaining cannot be used with pool Elo")
         if sample_remaining and config.llm_sampling_ci_half_width is None:
             config = replace(
                 config,
@@ -8562,6 +8766,24 @@ def main(argv=None):
         metavar="NUM_GAMES",
         help="override the cumulative game target (applies to each run with --resume)",
     )
+    matchmaking = parser.add_mutually_exclusive_group()
+    matchmaking.add_argument(
+        "--pool-elo",
+        action="store_true",
+        help="for new LLM runs, select pairs and estimate Elo against the "
+        "entire equally weighted opponent pool",
+    )
+    matchmaking.add_argument(
+        "--pool-elo-v2",
+        action="store_true",
+        help="use the second full-pool policy for new LLM runs",
+    )
+    matchmaking.add_argument(
+        "--diverse-opponents",
+        action="store_true",
+        help="for new LLM runs, probe farther during opening sweeps and "
+        "discount repeated opponents when choosing each pair",
+    )
     parser.add_argument(
         "--sample-remaining",
         action="store_true",
@@ -8569,6 +8791,10 @@ def main(argv=None):
         "before sampling existed",
     )
     args = parser.parse_args(argv)
+    if (args.pool_elo or args.pool_elo_v2) and (args.resume is not None or args.summary):
+        parser.error("pool Elo options apply to new LLM runs only")
+    if args.diverse_opponents and (args.resume is not None or args.summary):
+        parser.error("--diverse-opponents applies to new LLM runs only")
     if args.sample_remaining and args.resume is None:
         parser.error("--sample-remaining requires --resume")
     if args.num_games is not None:
@@ -8587,6 +8813,15 @@ def main(argv=None):
             config = RUN_TYPES[args.run_type]
         else:
             config = CONFIG
+        if args.diverse_opponents:
+            config = replace(config, llm_diverse_opponents=True)
+        if args.pool_elo or args.pool_elo_v2:
+            config = replace(
+                config,
+                llm_pool_elo=True,
+                llm_pool_elo_version=2 if args.pool_elo_v2 else 1,
+                llm_sampling_ci_half_width=None,
+            )
         if args.num_games is not None:
             config = replace(config, total_games=args.num_games)
         _configure(config)

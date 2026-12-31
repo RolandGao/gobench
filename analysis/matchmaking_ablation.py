@@ -35,6 +35,7 @@ DEFAULT_PLAYER_COUNT = 40
 NEW_PLAYER_PRIOR = (2_000.0, 3_000.0)
 MATCHMAKING_ALGORITHMS = (
     "maximum_information_gain",
+    "diverse_information_gain",
     "maximum_nontransitivity_information_gain",
     "maximum_nontransitivity_disagreement_gain",
     "maximum_nontransitivity_hybrid_gain",
@@ -198,15 +199,15 @@ def grouped_data(names, matchups, totals, scores):
     )
 
 
-def _prior_vectors(data, new_player):
+def _prior_vectors(data, new_player, prior):
     means = np.zeros(len(data.positions))
     precision = np.full(
         len(data.positions), arena._Arena.DEFAULT_PLAYER_PRIOR[1] ** -2
     )
     if new_player is not None:
         position = data.positions[new_player]
-        means[position] = NEW_PLAYER_PRIOR[0]
-        precision[position] = NEW_PLAYER_PRIOR[1] ** -2
+        means[position] = prior[0]
+        precision[position] = prior[1] ** -2
     return means, precision
 
 
@@ -329,13 +330,14 @@ def fit_grouped(
     data,
     *,
     new_player=None,
+    prior=NEW_PLAYER_PRIOR,
     initial_ratings=None,
     initial_joint_ratings=None,
     initial_color=None,
 ):
     """Fit the exact arena rating/color model to aggregated game counts."""
     rating_count = len(data.positions)
-    rating_means, rating_precision = _prior_vectors(data, new_player)
+    rating_means, rating_precision = _prior_vectors(data, new_player, prior)
     initial = np.asarray(
         [
             initial_ratings.get(name, rating_means[position])
@@ -761,8 +763,22 @@ def choose_opponent(
     opponent_pair_counts=None,
     matchup_data=None,
     matchup_positions=None,
+    points=0.0,
 ):
     """Choose one opponent according to a supported matchmaking policy."""
+    if algorithm == "diverse_information_gain":
+        index = fit.positions[player]
+        sd = math.sqrt(max(float(fit.covariance[index, index]), 0.0))
+        target = arena._placement_elo(fit.ratings[player], sd, games_played, points)
+        gains = matchmaking_gains(player, opponents, fit, player_rating=target)
+        pairs = opponent_pair_counts or {}
+        return _maximum_gain_opponent(
+            opponents,
+            [
+                arena._rematch_gain(gain, 2 * pairs.get(opponent, 0))
+                for opponent, gain in zip(opponents, gains)
+            ],
+        )
     gains = (
         matchmaking_gains(player, opponents, fit)
         if algorithm in INFORMATION_GAIN_ALGORITHMS
@@ -890,20 +906,23 @@ def simulate_player(
     max_games,
     seed,
     matchmaking_algorithm=DEFAULT_MATCHMAKING_ALGORITHM,
+    prior=NEW_PLAYER_PRIOR,
     on_point=None,
 ):
     data, opponents, matchup_positions = candidate_data(history, player)
     initial_ratings = dict(old_fit.ratings)
-    initial_ratings[player] = NEW_PLAYER_PRIOR[0]
+    initial_ratings[player] = prior[0]
     fit = fit_grouped(
         data,
         new_player=player,
+        prior=prior,
         initial_ratings=initial_ratings,
         initial_joint_ratings=initial_ratings,
         initial_color=old_fit.color,
     )
     rng = random.Random(seed)
     opponent_pair_counts = defaultdict(int)
+    points = 0.0
     remaining = {
         matchup: list(outcomes)
         for matchup, outcomes in history.outcomes.items()
@@ -932,6 +951,7 @@ def simulate_player(
             opponent_pair_counts=opponent_pair_counts,
             matchup_data=data,
             matchup_positions=matchup_positions,
+            points=points,
         )
         for matchup in ((player, opponent), (opponent, player)):
             index = matchup_positions[matchup]
@@ -940,12 +960,14 @@ def simulate_player(
                 (0.0, 0.5, 1.0), weights=outcomes, k=1
             )[0]
             outcomes[int(score * 2)] -= 1
+            points += score if matchup[0] == player else 1.0 - score
             data.totals[index] += 1.0
             data.scores[index] += score
         opponent_pair_counts[opponent] += 1
         fit = fit_grouped(
             data,
             new_player=player,
+            prior=prior,
             initial_ratings=fit.color.baseline_ratings,
             initial_joint_ratings=fit.ratings,
             initial_color=fit.color,
@@ -1050,6 +1072,7 @@ class TrajectoryCheckpoint:
         max_games,
         seed,
         matchmaking_algorithm,
+        prior=NEW_PLAYER_PRIOR,
     ):
         self.path = path
         self.player_order = {player: index for index, player in enumerate(players)}
@@ -1063,8 +1086,8 @@ class TrajectoryCheckpoint:
             "max_games": str(max_games),
             "seed": str(seed),
             "matchmaking_algorithm": matchmaking_algorithm,
-            "new_player_prior_mean": str(NEW_PLAYER_PRIOR[0]),
-            "new_player_prior_sd": str(NEW_PLAYER_PRIOR[1]),
+            "new_player_prior_mean": str(prior[0]),
+            "new_player_prior_sd": str(prior[1]),
         }
         path.parent.mkdir(parents=True, exist_ok=True)
         if path.exists():
@@ -1157,6 +1180,7 @@ def run_ablation(
     player_count=DEFAULT_PLAYER_COUNT,
     seed=arena._Arena.RANDOM_SEED,
     matchmaking_algorithm=DEFAULT_MATCHMAKING_ALGORITHM,
+    prior=NEW_PLAYER_PRIOR,
     selected_players=None,
     checkpoint_path=None,
     progress=None,
@@ -1191,6 +1215,7 @@ def run_ablation(
             max_games=max_games,
             seed=seed,
             matchmaking_algorithm=matchmaking_algorithm,
+            prior=prior,
         )
         if checkpoint_path is not None
         else None
@@ -1229,6 +1254,7 @@ def run_ablation(
             max_games=max_games,
             seed=seed + history.players.index(player),
             matchmaking_algorithm=matchmaking_algorithm,
+            prior=prior,
             on_point=record,
         )
         if checkpoint is None:
@@ -1302,6 +1328,12 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--log-root", type=Path, default=arena._Arena.LOG_ROOT)
     parser.add_argument("--max-games", type=int, default=DEFAULT_MAX_GAMES)
+    parser.add_argument(
+        "--arena-prior",
+        action="store_true",
+        help="use the active-player Elo prior in arena.CONFIG instead of the "
+        "historical ablation prior",
+    )
     parser.add_argument("--player-count", type=int, default=DEFAULT_PLAYER_COUNT)
     parser.add_argument("--seed", type=int, default=arena._Arena.RANDOM_SEED)
     parser.add_argument(
@@ -1322,6 +1354,12 @@ def main(argv=None):
         help="incrementally checkpoint every Elo and CI; matching runs resume",
     )
     args = parser.parse_args(argv)
+    prior = NEW_PLAYER_PRIOR
+    if args.arena_prior:
+        prior = (
+            arena.CONFIG.active_player_prior_elo_mean,
+            arena.CONFIG.active_player_prior_elo_sd,
+        )
     try:
         history = load_history(args.log_root)
         old_fit, trajectories = run_ablation(
@@ -1330,6 +1368,7 @@ def main(argv=None):
             player_count=args.player_count,
             seed=args.seed,
             matchmaking_algorithm=args.matchmaking_algorithm,
+            prior=prior,
             selected_players=tuple(args.players) if args.players else None,
             checkpoint_path=args.trajectory_csv,
             progress=lambda message: print(message, file=sys.stderr, flush=True),

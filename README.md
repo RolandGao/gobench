@@ -24,6 +24,36 @@ Edit the `CONFIG = ArenaConfig(...)` block near the top of [arena.py](arena.py),
 python arena.py
 ```
 
+### Experimental opponent selection
+
+Use `python arena.py --pool-elo -n 30` with a new LLM configuration to
+estimate the rating the player would earn with equal exposure to every
+eligible opponent. The scheduler chooses a color-swapped pair at a time
+and allows persistent matchup weaknesses, upsets and lapses. It adds
+**Full-pool Elo** to the run report and keeps the conventional ratings.
+The alternative `--pool-elo-v2` gives more weight to smooth response
+curves and favors competitive games after the opening probes. Both
+versions are experimental. See the [target, simulations and KataGo
+holdouts](docs/pool-elo.md).
+
+#### Rematch discount
+
+For a new LLM run, add `--diverse-opponents` or set
+`llm_diverse_opponents=True` in `ArenaConfig`. The game budget, color swaps,
+rating fit, and optional final batch of sampled opponents stay the same.
+Saved runs keep their original policy on resume.
+
+The scheduler starts from the configured Elo prior and updates after each
+pair. While every game has been a win or every game has been a loss, it
+searches farther in that direction by 0.25 rating standard deviations after
+the first pair and 0.5 thereafter. A draw or mixed record ends this adjustment.
+It divides the predicted gain for each opponent by `1 + 0.1 × prior pairs`
+to favor fresh opponents when several are similarly informative. A rematch
+remains possible even with a small pool.
+
+The [offline comparison](analysis/README.md#matchmaking) uses archived games
+and makes no model calls.
+
 ## ChessBench (Track 2.1)
 
 See the [separate chess engine evaluator](docs/chessbench.md) for the

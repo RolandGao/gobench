@@ -37,6 +37,12 @@ class ArenaConfig:
     llm_sampling_ci_half_width: float | None = 100.0
     llm_sampling_top_p: float = 0.95
     workspace: WorkspaceSettings = WorkspaceSettings()
+    # Experiment for the deterministic LLM pairs only. A saved run keeps
+    # its original policy, including when resumed on a different host.
+    llm_diverse_opponents: bool = False
+    # Target equal exposure to the eligible roster. Always update after a pair.
+    llm_pool_elo: bool = False
+    llm_pool_elo_version: int = 1
 
 
 # Temperature variants present in the canonical 2026-08-10 arena report.
